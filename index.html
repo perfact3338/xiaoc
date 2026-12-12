@@ -109,6 +109,12 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
   <div class="hint">有填：直接開啟最符合的那支影片。沒填：開啟 YouTube 搜尋結果，再點一下播放。</div>
 
   <h3>行為</h3>
+  <label for="listenMode">聽你說話的方式</label>
+  <select id="listenMode">
+    <option value="auto">自動（建議）</option>
+    <option value="record">錄音後轉文字（iPhone 較穩，用 ElevenLabs）</option>
+    <option value="browser">Safari 內建辨識</option>
+  </select>
   <label><input type="checkbox" id="autoListen" style="width:auto"> 小c 說完後自動繼續聽</label>
   <label><input type="checkbox" id="autoJump" style="width:auto"> 自動跳到 YouTube／Google 地圖</label>
 
@@ -122,6 +128,7 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
 
 <audio id="player" playsinline></audio>
 
+<script src="https://cdn.jsdelivr.net/npm/opencc-js@1.4.2/dist/umd/cn2t.js" async></script>
 <script>
 (function(){
 "use strict";
@@ -133,7 +140,7 @@ const LS = {
 const DEFAULT_STYLE = "像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。";
 const cfg = Object.assign({
   claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
-  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, style:DEFAULT_STYLE, tags:false
+  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, style:DEFAULT_STYLE, tags:false, listenMode:"auto"
 }, LS.get("xc_cfg", {}));
 let memory = LS.get("xc_mem", []);
 let history = LS.get("xc_hist", []);   // [{role, content}] 純文字，user 開頭、交替
@@ -270,6 +277,101 @@ function startListening(){
 }
 function stopListening(){ try{ rec && rec.stop(); }catch(e){} }
 
+/* ---------- 聽（錄音後轉文字，iPhone 上較穩） ---------- */
+let micStream = null, actx = null, analyser = null, vadBuf = null, recCtl = null, toTW = null;
+function useRecorder(){
+  if(cfg.listenMode==="browser") return false;
+  const can = !!(cfg.elKey && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  return cfg.listenMode==="record" ? can : (can || !SR);
+}
+function primeAudioContext(){
+  try{ const AC = window.AudioContext || window.webkitAudioContext; if(AC && !actx) actx = new AC(); if(actx && actx.state==="suspended") actx.resume(); }catch(e){}
+}
+async function ensureMic(){
+  if(micStream && micStream.active && analyser) return;
+  micStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
+  primeAudioContext();
+  if(!actx) throw new Error("無法啟動音訊");
+  if(actx.state==="suspended"){ try{ await actx.resume(); }catch(e){} }
+  analyser = actx.createAnalyser(); analyser.fftSize = 1024;
+  actx.createMediaStreamSource(micStream).connect(analyser);
+  vadBuf = new Float32Array(analyser.fftSize);
+}
+function releaseMic(){
+  try{ if(micStream) micStream.getTracks().forEach(t => t.stop()); }catch(e){}
+  micStream = null; analyser = null;
+}
+function level(){
+  analyser.getFloatTimeDomainData(vadBuf);
+  let x = 0; for(let i=0;i<vadBuf.length;i++) x += vadBuf[i]*vadBuf[i];
+  return Math.sqrt(x / vadBuf.length);
+}
+function convertTW(t){
+  try{ if(!toTW && window.OpenCC) toTW = window.OpenCC.Converter({from:"cn", to:"tw"}); if(toTW) return toTW(t); }catch(e){}
+  return t;
+}
+async function transcribe(blob){
+  const type = blob.type || "";
+  const fd = new FormData();
+  fd.append("model_id", "scribe_v2"); fd.append("language_code", "zh");
+  fd.append("file", blob, "speech." + (type.indexOf("mp4")>=0 ? "mp4" : type.indexOf("ogg")>=0 ? "ogg" : "webm"));
+  const r = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {method:"POST", headers:{"xi-api-key":cfg.elKey}, body:fd});
+  if(!r.ok){
+    let m = ""; try{ const j = await r.json(); m = (j.detail && (j.detail.message || j.detail.status)) || ""; }catch(e){}
+    if(r.status===401 || r.status===403) throw new Error("ElevenLabs 金鑰沒有「語音轉文字」權限，請到 ElevenLabs 的 API 金鑰頁把這項權限打開。" + (m ? "（" + m + "）" : ""));
+    throw new Error("ElevenLabs " + r.status + (m ? "：" + m : ""));
+  }
+  const j = await r.json();
+  return convertTW(String(j.text || "").replace(/[\(（\[][^\)）\]]{1,14}[\)）\]]/g, "").trim());
+}
+async function startRecListening(){
+  if(busy || recCtl) return;
+  stopSpeaking(); releasePlayer(); setSession("play-and-record");
+  setState("listening");
+  try{ await ensureMic(); }
+  catch(e){ sys("麥克風無法使用。請到 iPhone 設定 → Safari → 麥克風 選「允許」，再重新整理頁面。"); setState("idle"); return; }
+  if(state!=="listening" || recCtl) return;
+  const mime = ["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(m => { try{ return MediaRecorder.isTypeSupported(m); }catch(e){ return false; } });
+  let mr; const chunks = [];
+  try{ mr = mime ? new MediaRecorder(micStream, {mimeType:mime}) : new MediaRecorder(micStream); }
+  catch(e){ sys("這個瀏覽器不支援錄音。"); setState("idle"); return; }
+  mr.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
+  const TICK = 60, t0 = performance.now();
+  let spoke = false, speechMs = 0, silenceMs = 0, noise = 0, n = 0, ended = false;
+  const finish = send => {
+    if(ended) return; ended = true;
+    clearInterval(timer); mic.style.transform = ""; recCtl = null;
+    mr.onstop = async ()=>{
+      if(!send){ if(state==="listening") setState("idle"); return; }
+      if(state!=="listening") return;
+      setState("thinking");
+      try{
+        const text = await transcribe(new Blob(chunks, {type: mr.mimeType || mime || "audio/mp4"}));
+        if(state!=="thinking") return;
+        if(text) handleUser(text); else setState("idle");
+      }catch(e){ sys("聽寫出錯：" + e.message); setState("idle"); }
+    };
+    try{ mr.stop(); }catch(e){ mr.onstop(); }
+  };
+  const timer = setInterval(()=>{
+    const el = performance.now() - t0, v = level();
+    if(el < 350){ noise = (noise*n + v)/(n+1); n++; return; }
+    const th = Math.min(0.06, Math.max(0.012, noise*2.2));
+    if(v > th){ speechMs += TICK; silenceMs = 0; if(speechMs >= 180) spoke = true; }
+    else { silenceMs += TICK; if(!spoke) speechMs = Math.max(0, speechMs - TICK/2); }
+    mic.style.transform = "scale(" + (1 + Math.min(0.14, v*5)).toFixed(3) + ")";   // 有收到聲音時按鈕會跟著動
+    if(spoke && silenceMs >= 1300) finish(true);
+    else if(!spoke && el > 15000) finish(false);
+    else if(el > 30000) finish(spoke);
+  }, TICK);
+  recCtl = {stop: ()=> finish(spoke || performance.now() - t0 > 800), cancel: ()=> finish(false)};
+  try{ mr.start(); }catch(e){ finish(false); sys("錄音啟動失敗。"); }
+}
+function listen(){ if(useRecorder()) startRecListening(); else startListening(); }
+document.addEventListener("visibilitychange", ()=>{
+  if(document.visibilityState!=="visible"){ if(recCtl) recCtl.cancel(); releaseMic(); }
+});
+
 /* ---------- 大腦 ---------- */
 const TOOLS = [
   {name:"play_youtube", description:"在 YouTube 播放或搜尋影片、歌曲。使用者想聽歌、看影片時呼叫。", input_schema:{type:"object", properties:{query:{type:"string", description:"搜尋關鍵字，例如 歌名 歌手"}}, required:["query"]}},
@@ -400,21 +502,22 @@ async function handleUser(text){
   if(state!=="speaking"){ return; }           // 被打斷，已由打斷流程接手
   setState("idle");
   if(turn.action){ launch(turn.action); return; }
-  if(cfg.autoListen && SR && document.visibilityState==="visible") setTimeout(()=>{ if(state==="idle" && !busy) startListening(); }, 450);
+  if(cfg.autoListen && (SR || useRecorder()) && document.visibilityState==="visible") setTimeout(()=>{ if(state==="idle" && !busy) listen(); }, 450);
 }
 
 /* ---------- 操作 ---------- */
 mic.addEventListener("click", ()=>{
   unlockAudio();
-  if(state==="idle") startListening();
-  else if(state==="listening") stopListening();
-  else if(state==="speaking"){ setState("idle"); stopSpeaking(); busy = false; setTimeout(()=>{ if(state==="idle" && !busy) startListening(); }, 300); }
+  primeAudioContext();
+  if(state==="idle") listen();
+  else if(state==="listening"){ if(recCtl) recCtl.stop(); else stopListening(); }
+  else if(state==="speaking"){ setState("idle"); stopSpeaking(); busy = false; setTimeout(()=>{ if(state==="idle" && !busy) listen(); }, 300); }
 });
 $("typeRow").addEventListener("submit", e=>{
   e.preventDefault(); unlockAudio();
   const v = $("typed").value.trim(); if(!v || busy) return;
   $("typed").value = ""; $("typed").blur();
-  if(state==="listening"){ setState("idle"); try{ rec && rec.abort(); }catch(_){ } }
+  if(state==="listening"){ setState("idle"); if(recCtl) recCtl.cancel(); try{ rec && rec.abort(); }catch(_){ } }
   handleUser(v);
 });
 
@@ -435,7 +538,7 @@ function openSettings(){
   $("memory").value = memory.join("\n");
   $("autoListen").checked = !!cfg.autoListen; $("autoJump").checked = !!cfg.autoJump;
   $("speed").value = cfg.speed; $("speedVal").textContent = Number(cfg.speed).toFixed(2);
-  $("style").value = cfg.style || DEFAULT_STYLE; $("tags").checked = !!cfg.tags;
+  $("style").value = cfg.style || DEFAULT_STYLE; $("tags").checked = !!cfg.tags; $("listenMode").value = cfg.listenMode || "auto";
   $("setMsg").textContent = "";
   $("settings").classList.add("open");
 }
@@ -448,7 +551,7 @@ function readSettings(){
   memory = $("memory").value.split("\n").map(s => s.trim()).filter(Boolean);
   cfg.autoListen = $("autoListen").checked; cfg.autoJump = $("autoJump").checked;
   const sp = parseFloat($("speed").value); cfg.speed = isFinite(sp) ? Math.min(1.2, Math.max(0.7, sp)) : 0.9;
-  cfg.style = $("style").value.trim() || DEFAULT_STYLE; cfg.tags = $("tags").checked;
+  cfg.style = $("style").value.trim() || DEFAULT_STYLE; cfg.tags = $("tags").checked; cfg.listenMode = $("listenMode").value || "auto";
 }
 $("speed").addEventListener("input", ()=>{ $("speedVal").textContent = Number($("speed").value).toFixed(2); });
 $("openSettings").addEventListener("click", openSettings);
@@ -496,7 +599,7 @@ $("testVoice").addEventListener("click", async ()=>{
 history.slice(-8).forEach(m => bubble(m.role==="user" ? "me" : "ai", m.content));
 if(!cfg.claudeKey) sys("第一次使用：點右上角 ⚙ 填入金鑰，然後點下面的大按鈕開始說話。");
 else sys("點下面的大按鈕開始說話。");
-if(!SR) sys("這個瀏覽器不支援語音辨識，iPhone 請用 Safari 開啟。");
+if(!SR && !useRecorder()) sys("這個瀏覽器不支援語音辨識，iPhone 請用 Safari 開啟。");
 setState("idle");
 window.__xc = {cfg, handleUser, get state(){ return state; }};
 })();
