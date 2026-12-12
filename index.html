@@ -113,6 +113,15 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
   <input id="ytKey" type="password" autocomplete="off">
   <div class="hint">有填：直接開啟最符合的那支影片。沒填：開啟 YouTube 搜尋結果，再點一下播放。</div>
 
+  <h3>Spotify 直接播放（選填）</h3>
+  <label for="spId">Spotify Client ID</label>
+  <input id="spId" type="password" autocomplete="off">
+  <label for="spSecret">Spotify Client Secret</label>
+  <input id="spSecret" type="password" autocomplete="off">
+  <div class="hint">有填：直接開啟最符合的那首歌。沒填：開啟 Spotify 搜尋結果，再點一下播放。</div>
+  <label for="musicApp">說「放歌」時預設用哪個</label>
+  <select id="musicApp"><option value="youtube">YouTube</option><option value="spotify">Spotify</option></select>
+
   <h3>行為</h3>
   <label for="listenMode">聽你說話的方式</label>
   <select id="listenMode">
@@ -127,6 +136,10 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
   <input id="navShortcut">
   <div class="hint">網頁沒辦法自己跳回前景，所以交給「捷徑」做：它會開啟導航、等幾秒、再切回 Safari。捷徑名稱要跟這裡填的一模一樣。</div>
   <label><input type="checkbox" id="resumeOnReturn" style="width:auto"> 跳回來後自動繼續聽</label>
+  <label><input type="checkbox" id="ytReturn" style="width:auto"> YouTube／Spotify 開始播放後自動跳回 Safari（需先建立捷徑）</label>
+  <label for="ytShortcut">捷徑名稱</label>
+  <input id="ytShortcut">
+  <label><input type="checkbox" id="ytQuiet" style="width:auto"> 放歌後跳回來先不開麥克風（開了麥克風，iPhone 會把音樂暫停）</label>
   <label><input type="checkbox" id="standby" style="width:auto"> 常駐待命：安靜一陣子後不關麥克風，喊喚醒詞就能直接講</label>
   <label><input type="checkbox" id="alwaysWake" style="width:auto"> 每一句都要先喊喚醒詞（載人時用，需開啟常駐待命）</label>
   <label for="sens">麥克風靈敏度：<span id="sensVal"></span></label>
@@ -162,7 +175,7 @@ const DEFAULT_STYLE = "像跟他很親近的另一半在講話，溫柔、有耐
 const OLD_STYLES = ["像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。"];
 const cfg = Object.assign({
   claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
-  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.65, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
+  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.65, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, ytReturn:false, ytShortcut:"播歌並回來", ytQuiet:true, spId:"", spSecret:"", musicApp:"youtube", standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
 }, LS.get("xc_cfg", {}));
 if(OLD_STYLES.indexOf(cfg.style) >= 0){ cfg.style = DEFAULT_STYLE; LS.set("xc_cfg", cfg); }   // 沒自己改過的人，換成新的預設語氣
 let memory = LS.get("xc_mem", []);
@@ -436,9 +449,10 @@ async function startRecListening(standby){
   };
 }
 function listen(auto){ if(useRecorder()) startRecListening(!!auto && cfg.alwaysWake); else startListening(); }
-let leftForAction = false;
+let leftForAction = false, quietReturn = false;
 document.addEventListener("visibilitychange", ()=>{
   if(document.visibilityState!=="visible"){ if(recCtl) recCtl.cancel(); releaseMic(); if(state==="listening" && !busy) setState("idle"); return; }
+  if(quietReturn){ quietReturn = false; leftForAction = false; sys("音樂播放中，我先不出聲。要找我就點一下按鈕。"); return; }
   if((leftForAction || cfg.standby) && cfg.resumeOnReturn && unlocked){
     leftForAction = false;
     setTimeout(()=>{ if(document.visibilityState==="visible" && state==="idle" && !busy){ primeAudioContext(); listen(true); } }, 700);
@@ -448,6 +462,7 @@ document.addEventListener("visibilitychange", ()=>{
 /* ---------- 大腦 ---------- */
 const TOOLS = [
   {name:"play_youtube", description:"在 YouTube 播放或搜尋影片、歌曲。使用者想聽歌、看影片時呼叫。", input_schema:{type:"object", properties:{query:{type:"string", description:"搜尋關鍵字，例如 歌名 歌手"}}, required:["query"]}},
+  {name:"play_spotify", description:"在 Spotify 播放或搜尋歌曲、歌手、專輯。", input_schema:{type:"object", properties:{query:{type:"string", description:"搜尋關鍵字，例如 歌名 歌手"}}, required:["query"]}},
   {name:"navigate", description:"用 Google 地圖導航到某個地點。destination 可以是常去地點的名稱，或是地址、店名。", input_schema:{type:"object", properties:{destination:{type:"string"}}, required:["destination"]}},
   {name:"remember", description:"把使用者說的重要事情長期記住（喜好、習慣、人事物、約定）。只記使用者親口說的事。", input_schema:{type:"object", properties:{fact:{type:"string"}}, required:["fact"]}}
 ];
@@ -466,7 +481,8 @@ function buildSystem(){
     "如果他認真問你是不是真人，老實說你是 AI。",
     "你的回答會被唸出來，所以不要用條列、符號、表情符號、網址或 Markdown，數字和英文用好唸的方式講。",
     "他在開車，不要叫他看螢幕或打字。聽不清楚就請他再說一次。",
-    "工具：想聽歌或看影片用 play_youtube；要去某個地方用 navigate；他說了值得長期記住的事用 remember。呼叫工具後用一句話口頭回報，例如「好，幫你放」。",
+    "他說要聽歌但沒指定平台時，用 " + (cfg.musicApp==="spotify" ? "play_spotify（Spotify）" : "play_youtube（YouTube）") + "；他有指定平台就照他說的。想看影片一律用 play_youtube。",
+    "工具：想聽歌或看影片用 play_youtube 或 play_spotify；要去某個地方用 navigate；他說了值得長期記住的事用 remember。呼叫工具後用一句話口頭回報，例如「好，幫你放」。",
     "現在時間：" + when,
     "常去地點：\n" + places,
     "你記得關於他的事：\n" + mem
@@ -480,7 +496,7 @@ function TAG_RULE(){
     : "不要使用任何方括號標記。";
 }
 const stripTags = t => String(t).replace(/\[[^\]\n]{1,24}\]\s*/g, "").trim();
-async function callClaude(messages){
+async function callClaudeOnce(messages){
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method:"POST",
     headers:{"content-type":"application/json","x-api-key":cfg.claudeKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
@@ -488,16 +504,46 @@ async function callClaude(messages){
   });
   if(!r.ok){
     let m = ""; try{ const j = await r.json(); m = (j.error && j.error.message) || ""; }catch(e){}
-    throw new Error("Claude " + r.status + (m ? "：" + m : ""));
+    const err = new Error("Claude " + r.status + (m ? "：" + m : ""));
+    err.retry = r.status===429 || r.status>=500;
+    throw err;
   }
   return r.json();
 }
+async function callClaude(messages){
+  let last;
+  for(let i=0;i<3;i++){
+    try{ return await callClaudeOnce(messages); }
+    catch(e){
+      last = e;
+      const transient = e.retry || !/^Claude \d/.test(e.message);    // 伺服器忙碌、限流、或網路瞬斷
+      if(!transient || i===2) break;
+      await new Promise(r => setTimeout(r, 700*(i+1)));
+    }
+  }
+  throw last;
+}
 async function ytTopVideo(q){
-  const r = await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=" + encodeURIComponent(q) + "&key=" + encodeURIComponent(cfg.ytKey));
+  const r = await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&regionCode=TW&q=" + encodeURIComponent(q) + "&key=" + encodeURIComponent(cfg.ytKey));
   if(!r.ok) throw new Error("YouTube " + r.status);
   const j = await r.json(); const it = j.items && j.items[0];
   if(!it || !it.id || !it.id.videoId) return null;
   return {id: it.id.videoId, title: (it.snippet && it.snippet.title) || q};
+}
+let spToken = null, spTokenExp = 0;
+async function spotifyTopTrack(q){
+  if(!spToken || Date.now() > spTokenExp){
+    const body = "grant_type=client_credentials&client_id=" + encodeURIComponent(cfg.spId) + "&client_secret=" + encodeURIComponent(cfg.spSecret);
+    const r = await fetch("https://accounts.spotify.com/api/token", {method:"POST", headers:{"content-type":"application/x-www-form-urlencoded"}, body});
+    if(!r.ok) throw new Error("Spotify 登入失敗 " + r.status);
+    const j = await r.json(); spToken = j.access_token; spTokenExp = Date.now() + Math.max(60, (j.expires_in || 3600) - 60)*1000;
+  }
+  const r = await fetch("https://api.spotify.com/v1/search?type=track&limit=1&market=TW&q=" + encodeURIComponent(q), {headers:{"authorization":"Bearer " + spToken}});
+  if(r.status===401){ spToken = null; }
+  if(!r.ok) throw new Error("Spotify 搜尋失敗 " + r.status);
+  const j = await r.json(); const it = j.tracks && j.tracks.items && j.tracks.items[0];
+  if(!it || !it.id) return null;
+  return {id: it.id, title: it.name + (it.artists && it.artists[0] ? " - " + it.artists[0].name : "")};
 }
 async function runTool(name, input, turn){
   input = input || {};
@@ -516,6 +562,17 @@ async function runTool(name, input, turn){
     if(cfg.ytKey){
       try{ const v = await ytTopVideo(q); if(v){ act = {type:"yt", label:"播放：" + v.title, app:"youtube://www.youtube.com/watch?v=" + v.id, web:"https://www.youtube.com/watch?v=" + v.id}; msg = "已準備播放：" + v.title; } }
       catch(e){}
+    }
+    turn.action = act; return msg;
+  }
+  if(name==="play_spotify"){
+    const q = String(input.query || "").trim();
+    if(!q) return "缺少關鍵字";
+    let act = {type:"sp", label:"Spotify：" + q, app:"spotify:search:" + encodeURIComponent(q), web:"https://open.spotify.com/search/" + encodeURIComponent(q)};
+    let msg = "已準備開啟 Spotify 搜尋結果，使用者需要再點一下歌曲";
+    if(cfg.spId && cfg.spSecret){
+      try{ const t = await spotifyTopTrack(q); if(t){ act = {type:"sp", label:"播放：" + t.title, app:"spotify:track:" + t.id, web:"https://open.spotify.com/track/" + t.id}; msg = "已準備在 Spotify 播放：" + t.title; } }
+      catch(e){ msg += "（直接播放查詢失敗：" + e.message + "）"; }
     }
     turn.action = act; return msg;
   }
@@ -539,7 +596,9 @@ function launch(act){
   c.appendChild(a); c.appendChild(s); chat.appendChild(c); chat.scrollTop = chat.scrollHeight;
   let jump = act.app;
   if(act.type==="nav" && cfg.navReturn && cfg.navShortcut) jump = "shortcuts://run-shortcut?name=" + encodeURIComponent(cfg.navShortcut) + "&input=text&text=" + encodeURIComponent(act.dest);
+  if((act.type==="yt" || act.type==="sp") && cfg.ytReturn && cfg.ytShortcut) jump = "shortcuts://run-shortcut?name=" + encodeURIComponent(cfg.ytShortcut) + "&input=text&text=" + encodeURIComponent(act.app);
   window.__xc.lastJump = jump; leftForAction = true;
+  quietReturn = (act.type==="yt" || act.type==="sp") && !!cfg.ytQuiet;      // 放歌後回來先不開麥克風，音樂才不會被中斷
   if(cfg.autoJump){ try{ window.location.href = jump; }catch(e){} }
 }
 function saveHistory(userText, aiText){
@@ -565,11 +624,15 @@ async function handleUser(text){
       if(res.stop_reason!=="tool_use" || !uses.length) break;
       const results = [];
       for(const u of uses) results.push({type:"tool_result", tool_use_id:u.id, content: await runTool(u.name, u.input, turn)});
-      messages.push({role:"assistant", content:blocks}, {role:"user", content:results});
+      messages.push({role:"assistant", content:blocks.filter(b => !(b.type==="text" && !String(b.text||"").trim()))}, {role:"user", content:results});
     }
   }catch(e){
-    busy = false; setState("idle");
     sys("連線出錯：" + e.message);
+    await speak("欸，我剛剛沒連上，你再說一次。");
+    busy = false;
+    if(state!=="speaking") return;
+    setState("idle");
+    if(cfg.autoListen && (SR || useRecorder()) && document.visibilityState==="visible") setTimeout(()=>{ if(state==="idle" && !busy) listen(true); }, 450);
     return;
   }
   if(!reply) reply = turn.action ? "好，幫你處理。" : "抱歉，我剛剛沒接上，再說一次好嗎？";
@@ -621,6 +684,8 @@ function openSettings(){
   $("style").value = cfg.style || DEFAULT_STYLE; $("tags").checked = !!cfg.tags; $("listenMode").value = cfg.listenMode || "auto";
   $("navReturn").checked = !!cfg.navReturn; $("navShortcut").value = cfg.navShortcut || "導航並回來"; $("resumeOnReturn").checked = !!cfg.resumeOnReturn;
   $("standby").checked = !!cfg.standby; $("wakeWords").value = cfg.wakeWords || "";
+  $("spId").value = cfg.spId || ""; $("spSecret").value = cfg.spSecret || ""; $("musicApp").value = cfg.musicApp || "youtube";
+  $("ytReturn").checked = !!cfg.ytReturn; $("ytShortcut").value = cfg.ytShortcut || "播歌並回來"; $("ytQuiet").checked = cfg.ytQuiet !== false;
   $("alwaysWake").checked = !!cfg.alwaysWake; $("sens").value = cfg.sens || 3; $("sensVal").textContent = SENS_NAME[cfg.sens || 3];
   $("setMsg").textContent = "";
   $("settings").classList.add("open");
@@ -638,6 +703,9 @@ function readSettings(){
   cfg.style = $("style").value.trim() || DEFAULT_STYLE; cfg.tags = $("tags").checked; cfg.listenMode = $("listenMode").value || "auto";
   cfg.navReturn = $("navReturn").checked; cfg.navShortcut = $("navShortcut").value.trim() || "導航並回來"; cfg.resumeOnReturn = $("resumeOnReturn").checked;
   cfg.alwaysWake = $("alwaysWake").checked; cfg.sens = Math.min(5, Math.max(1, parseInt($("sens").value, 10) || 3));
+  cfg.spId = $("spId").value.trim(); cfg.spSecret = $("spSecret").value.trim(); cfg.musicApp = $("musicApp").value || "youtube";
+  if(!cfg.spId || !cfg.spSecret) spToken = null;
+  cfg.ytReturn = $("ytReturn").checked; cfg.ytShortcut = $("ytShortcut").value.trim() || "播歌並回來"; cfg.ytQuiet = $("ytQuiet").checked;
   cfg.standby = $("standby").checked; cfg.wakeWords = $("wakeWords").value.trim() || "小c,小西,小希,小溪";
 }
 const SENS_NAME = {1:"很低", 2:"低", 3:"標準", 4:"高", 5:"很高"};
