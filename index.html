@@ -3,64 +3,113 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="#171425">
 <title>小c 語音副駕</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0f1115;--panel:#181b22;--line:#2a2f3a;--text:#eef1f6;--muted:#9aa3b2;--me:#2b6cff;--ai:#1f8f5f;--warn:#ffb020;--danger:#ff5d5d}
+/* 夜間車內：深茄紫的底，儀表板暖光當主角。球是唯一搶眼的東西，其他都安靜。 */
+:root{
+  --night:#171425; --panel:#221e35; --raise:#2b2644; --line:#37314f;
+  --text:#f3eef8; --muted:#a79fbe;
+  --glow:#ffb38a; --rose:#ff7a90; --amber:#ffd27a; --mint:#8fe3cf; --danger:#ff8f8f;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --kai:"LXGW WenKai TC","Kaiti TC","BiauKai",var(--sans);
+}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-size:17px}
-body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
-header h1{font-size:19px;margin:0;font-weight:700}
-#status{margin-left:auto;font-size:14px;padding:5px 12px;border-radius:999px;background:var(--panel);color:var(--muted);border:1px solid var(--line)}
-#status.listening{color:#fff;background:#b3261e;border-color:#b3261e}
-#status.thinking{color:#111;background:var(--warn);border-color:var(--warn)}
-#status.speaking{color:#fff;background:var(--ai);border-color:var(--ai)}
-.iconbtn{background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;width:40px;height:40px;font-size:19px}
-#chat{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
-.b{max-width:84%;padding:10px 14px;border-radius:16px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
-.b.me{align-self:flex-end;background:var(--me);border-bottom-right-radius:4px}
-.b.ai{align-self:flex-start;background:var(--ai);border-bottom-left-radius:4px}
-.b.sys{align-self:center;background:var(--panel);color:var(--muted);font-size:14px;border:1px solid var(--line);max-width:94%}
-.b.interim{opacity:.6}
-.card{align-self:stretch;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
-.card a{display:block;text-align:center;background:#fff;color:#111;text-decoration:none;font-weight:700;font-size:20px;padding:16px;border-radius:12px}
-.card small{color:var(--muted)}
-footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px;align-items:center}
-#mic{width:112px;height:112px;border-radius:50%;border:none;background:#fff;color:#111;font-size:17px;font-weight:700;box-shadow:0 0 0 0 rgba(255,255,255,.4)}
-#mic.listening{background:#b3261e;color:#fff;animation:pulse 1.2s infinite}
-#mic.speaking{background:var(--ai);color:#fff}
-#mic.standby{background:#2a3350;color:#cfd8ff;animation:none}
-#status.standby{background:#2a3350;border-color:#2a3350;color:#cfd8ff}
-#mic.thinking{background:var(--warn)}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(179,38,30,.6)}100%{box-shadow:0 0 0 22px rgba(179,38,30,0)}}
-#typeRow{display:flex;gap:8px;width:100%}
-#typeRow input{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:11px 12px;font-size:16px}
-#typeRow button,.btn{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:11px 14px;font-size:16px}
-.btn.primary{background:#fff;color:#111;border-color:#fff;font-weight:700}
-.btn.danger{color:var(--danger)}
-#settings{position:fixed;inset:0;background:var(--bg);overflow-y:auto;padding:calc(14px + env(safe-area-inset-top)) 16px 40px;display:none;z-index:10}
-#settings.open{display:block}
-#settings h2{margin:0 0 4px;font-size:21px}
-#settings h3{margin:22px 0 6px;font-size:16px;color:var(--muted);font-weight:600}
-#settings label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
-#settings input,#settings select,#settings textarea{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px;font-size:16px;font-family:inherit}
-#settings textarea{min-height:92px}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.hint{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.5}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 60% at 50% -10%, rgba(255,150,120,.13), transparent 60%), var(--night);color:var(--text);font-family:var(--sans);font-size:17px;line-height:1.5;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,select,textarea{font-family:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* 頂列 */
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 18px 6px}
+header h1{font-family:var(--kai);font-size:26px;font-weight:700;margin:0;letter-spacing:.04em}
+.iconbtn{background:transparent;border:1px solid var(--line);border-radius:14px;width:44px;height:44px;display:grid;place-items:center}
+.iconbtn svg{width:22px;height:22px;stroke:var(--muted);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* 對話 */
+#chat{flex:1;overflow-y:auto;padding:10px 18px 18px;display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
+.b{max-width:86%;white-space:pre-wrap;word-break:break-word}
+.b.me{align-self:flex-end;background:var(--raise);color:#ddd6ee;padding:9px 14px;border-radius:18px 18px 6px 18px;font-size:16px}
+.b.ai{align-self:flex-start;font-family:var(--kai);font-size:20px;line-height:1.6;padding:12px 16px;border-radius:6px 20px 20px 20px;background:linear-gradient(180deg, rgba(255,179,138,.14), rgba(255,179,138,.07));border:1px solid rgba(255,179,138,.22)}
+.b.sys{align-self:center;max-width:94%;font-size:14px;color:var(--muted);text-align:center;padding:2px 8px}
+.b.interim{opacity:.55}
+.card{align-self:stretch;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.card a{display:block;text-align:center;background:var(--glow);color:#2a1a12;text-decoration:none;font-weight:700;font-size:19px;padding:15px;border-radius:14px}
+.card small{color:var(--muted);font-size:13px;text-align:center}
+
+/* 底部：狀態、球、打字 */
+footer{padding:6px 18px 14px;display:flex;flex-direction:column;align-items:center;gap:12px}
+#status{font-size:15px;color:var(--muted);letter-spacing:.08em;min-height:1.5em}
+#status.listening{color:var(--rose)} #status.thinking{color:var(--amber)} #status.speaking{color:var(--mint)} #status.standby{color:var(--muted)}
+#mic{--c:var(--glow);position:relative;width:132px;height:132px;border-radius:50%;border:none;font-size:17px;font-weight:600;color:#2a1a12;
+  background:radial-gradient(circle at 34% 28%, #fff1e6 0%, var(--c) 52%, color-mix(in srgb, var(--c) 72%, #7a2d1a) 100%);
+  box-shadow:0 0 0 10px color-mix(in srgb, var(--c) 9%, transparent), 0 0 64px color-mix(in srgb, var(--c) 38%, transparent);
+  transition:box-shadow .3s, background .3s}
+#mic::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:2px solid color-mix(in srgb, var(--c) 55%, transparent);opacity:0;pointer-events:none}
+#mic.listening{--c:var(--rose)} #mic.listening::after{opacity:1;animation:ring 1.4s ease-out infinite}
+#mic.thinking{--c:var(--amber)} #mic.thinking::after{opacity:1;border-color:transparent;border-top-color:var(--amber);animation:spin 1s linear infinite}
+#mic.speaking{--c:var(--mint)} #mic.speaking{animation:breathe 2.2s ease-in-out infinite}
+#mic.standby{background:var(--panel);color:var(--muted);box-shadow:0 0 0 1px var(--line), 0 0 40px rgba(255,179,138,.12);animation:none}
+#mic.standby::after{opacity:.5;animation:none;inset:-8px;border-color:rgba(255,179,138,.35)}
+@keyframes ring{0%{transform:scale(.92);opacity:.9}100%{transform:scale(1.22);opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes breathe{0%,100%{box-shadow:0 0 0 10px rgba(143,227,207,.09),0 0 54px rgba(143,227,207,.3)}50%{box-shadow:0 0 0 16px rgba(143,227,207,.12),0 0 84px rgba(143,227,207,.5)}}
+#typeRow{display:flex;gap:8px;width:100%}
+#typeRow input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 14px;font-size:16px}
+#typeRow input::placeholder{color:#7f779a}
+#typeRow button{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 16px;font-size:16px;color:var(--muted)}
+
+/* 設定 */
+#settings{position:fixed;inset:0;background:var(--night);display:none;flex-direction:column;z-index:10;padding-top:env(safe-area-inset-top)}
+#settings.open{display:flex}
+.set-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 10px}
+.set-head h2{margin:0;font-family:var(--kai);font-size:24px}
+.set-body{flex:1;overflow-y:auto;padding:0 14px 16px;-webkit-overflow-scrolling:touch}
+.note{font-size:13px;color:var(--muted);margin:0 6px 12px}
+details.sec{background:var(--panel);border:1px solid var(--line);border-radius:18px;margin-bottom:10px;overflow:hidden}
+details.sec > summary{list-style:none;display:flex;align-items:center;gap:12px;padding:15px 16px;cursor:pointer}
+details.sec > summary::-webkit-details-marker{display:none}
+details.sec > summary .t{flex:1}
+details.sec > summary .t b{display:block;font-size:17px;font-weight:600}
+details.sec > summary .t span{display:block;font-size:13px;color:var(--muted)}
+details.sec > summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s;margin-right:4px}
+details.sec[open] > summary::after{transform:rotate(-135deg)}
+.sec-in{padding:2px 16px 16px;border-top:1px solid var(--line)}
+.f{margin-top:14px}
+.f > label, .f > .lab{display:block;font-size:14px;color:var(--muted);margin-bottom:6px}
+.f input[type=text],.f input[type=password],.f input:not([type]),.f select,.f textarea{width:100%;background:var(--night);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px}
+.f textarea{min-height:96px;line-height:1.5}
+.f textarea#style{min-height:168px}
+.f input[type=range]{width:100%;accent-color:var(--glow)}
+.hint{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.5}
+.sw{display:flex;align-items:flex-start;gap:14px;margin-top:14px}
+.sw .tx{flex:1;font-size:16px}
+.sw .tx small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.sw input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;border-radius:999px;background:var(--line);position:relative;margin:2px 0 0;transition:background .2s}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw input:checked{background:var(--glow)} .sw input:checked::after{transform:translateX(20px)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:11px 16px;font-size:16px}
+.btn.primary{background:var(--glow);border-color:var(--glow);color:#2a1a12;font-weight:700;flex:1}
+.btn.ghost{background:transparent;flex:1}
+.btn.danger{color:var(--danger)}
+.set-foot{display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--night)}
 </style>
 </head>
 <body>
 <header>
   <h1>小c</h1>
-  <span id="status">待命</span>
-  <button class="iconbtn" id="openSettings" aria-label="設定">⚙</button>
+  <button class="iconbtn" id="openSettings" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
 </header>
 
 <main id="chat" aria-live="polite"></main>
 
 <footer>
+  <div id="status">待命</div>
   <button id="mic">點我說話</button>
   <form id="typeRow">
     <input id="typed" placeholder="也可以打字" autocomplete="off" enterkeyhint="send">
@@ -69,95 +118,80 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
 </footer>
 
 <section id="settings" aria-label="設定">
-  <h2>設定</h2>
-  <div class="hint">金鑰只存在這支手機的瀏覽器裡，不會上傳到別的地方。</div>
-
-  <h3>大腦（Claude）</h3>
-  <label for="claudeKey">Claude API 金鑰</label>
-  <input id="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-...">
-  <label for="model">模型</label>
-  <select id="model">
-    <option value="claude-haiku-5-5">Haiku 5.5（最快）</option>
-    <option value="claude-sonnet-5-5">Sonnet 5.5（較聰明）</option>
-  </select>
-
-  <h3>聲音（ElevenLabs）</h3>
-  <label for="elKey">ElevenLabs API 金鑰</label>
-  <input id="elKey" type="password" autocomplete="off">
-  <div class="row"><button class="btn" id="loadVoices" type="button">載入我的音色</button><button class="btn" id="testVoice" type="button">試聽</button></div>
-  <label for="voice">音色</label>
-  <select id="voice"><option value="">（未選，使用手機內建聲音）</option></select>
-  <label for="elModel">語音模型</label>
-  <select id="elModel"><option value="eleven_flash_v2_5">eleven_flash_v2_5（快、省點數）</option></select>
-  <div class="hint">沒填金鑰或沒選音色時，會用手機內建的聲音。</div>
-  <label><input type="checkbox" id="tags" style="width:auto"> 使用語氣標記（笑、嘆氣等）。只有選 Eleven v3 或 v4 模型時才會生效，其他模型自動忽略</label>
-  <label for="stability">聲音穩定度：<span id="stabVal"></span></label>
-  <input id="stability" type="range" min="0.3" max="0.9" step="0.05">
-  <div class="hint">往右：聲音較平穩，句尾比較不會沙啞或有氣泡音，但太高會變平淡。往左：起伏大、較有情緒。</div>
-  <label for="speed">語速：<span id="speedVal"></span></label>
-  <input id="speed" type="range" min="0.7" max="1.2" step="0.05">
-  <div class="hint">1.0 是原速，往左變慢。調完按「試聽」。</div>
-
-  <h3>個人化</h3>
-  <label for="userName">怎麼稱呼你</label>
-  <input id="userName">
-  <label for="style">說話風格（想怎麼調就怎麼寫）</label>
-  <textarea id="style"></textarea>
-  <label for="places">常去地點（一行一個，格式：名稱=地址）</label>
-  <textarea id="places" placeholder="家=台中市○○區○○路1號&#10;隊上=○○消防分隊"></textarea>
-  <label for="memory">小c 記住的事（一行一件，可自行增刪）</label>
-  <textarea id="memory"></textarea>
-
-  <h3>YouTube 直接播放（選填）</h3>
-  <label for="ytKey">YouTube Data API 金鑰</label>
-  <input id="ytKey" type="password" autocomplete="off">
-  <div class="hint">有填：直接開啟最符合的那支影片。沒填：開啟 YouTube 搜尋結果，再點一下播放。</div>
-
-  <h3>Spotify 直接播放（選填）</h3>
-  <label for="spId">Spotify Client ID</label>
-  <input id="spId" type="password" autocomplete="off">
-  <label for="spSecret">Spotify Client Secret</label>
-  <input id="spSecret" type="password" autocomplete="off">
-  <div class="hint">有填：直接開啟最符合的那首歌。沒填：開啟 Spotify 搜尋結果，再點一下播放。</div>
-  <label for="musicApp">說「放歌」時預設用哪個</label>
-  <select id="musicApp"><option value="youtube">YouTube</option><option value="spotify">Spotify</option></select>
-
-  <h3>行為</h3>
-  <label for="listenMode">聽你說話的方式</label>
-  <select id="listenMode">
-    <option value="auto">自動（建議）</option>
-    <option value="record">錄音後轉文字（iPhone 較穩，用 ElevenLabs）</option>
-    <option value="browser">Safari 內建辨識</option>
-  </select>
-  <label><input type="checkbox" id="autoListen" style="width:auto"> 小c 說完後自動繼續聽</label>
-  <label><input type="checkbox" id="autoJump" style="width:auto"> 自動跳到 YouTube／Google 地圖</label>
-  <label><input type="checkbox" id="navReturn" style="width:auto"> 導航開始後自動跳回 Safari（需先建立捷徑）</label>
-  <label for="navShortcut">捷徑名稱</label>
-  <input id="navShortcut">
-  <div class="hint">網頁沒辦法自己跳回前景，所以交給「捷徑」做：它會開啟導航、等幾秒、再切回 Safari。捷徑名稱要跟這裡填的一模一樣。</div>
-  <label><input type="checkbox" id="resumeOnReturn" style="width:auto"> 跳回來後自動繼續聽</label>
-  <label><input type="checkbox" id="ytReturn" style="width:auto"> YouTube／Spotify 開始播放後自動跳回 Safari（需先建立捷徑）</label>
-  <label for="ytShortcut">捷徑名稱</label>
-  <input id="ytShortcut">
-  <label><input type="checkbox" id="ytQuiet" style="width:auto"> 放歌後跳回來先不開麥克風（開了麥克風，iPhone 會把音樂暫停）</label>
-  <label><input type="checkbox" id="standby" style="width:auto"> 常駐待命：安靜一陣子後不關麥克風，喊喚醒詞就能直接講</label>
-  <label><input type="checkbox" id="alwaysWake" style="width:auto"> 每一句都要先喊喚醒詞（載人時用，需開啟常駐待命）</label>
-  <label for="sens">麥克風靈敏度：<span id="sensVal"></span></label>
-  <input id="sens" type="range" min="1" max="5" step="1">
-  <div class="hint">往左：只收離手機近、夠大聲的聲音，旁人講話較不會被收進去。往右：小聲也收。</div>
-  <label for="wakeWords">喚醒詞（用逗號分開，寫幾個聽起來像的比較容易中）</label>
-  <input id="wakeWords">
-  <div class="hint">待命時，車上有人講話就會送去轉成文字、比對有沒有喚醒詞，沒有就丟掉。這會用到 ElevenLabs 點數，也代表車內的對話會被送去辨識。需使用「錄音後轉文字」的聽法，且畫面要停在這一頁。</div>
-
-  <h3>麥克風權限</h3>
-  <div class="hint">「永遠允許」要在 iPhone 裡設定，網頁本身改不了：Safari 網址列左邊的圖示 → 網站設定 → 麥克風 → 選「允許」。或到 iPhone 的 設定 → App → Safari → 麥克風 → 允許。</div>
-
-  <div class="row">
-    <button class="btn primary" id="saveSettings" type="button">儲存</button>
-    <button class="btn" id="closeSettings" type="button">取消</button>
-    <button class="btn danger" id="clearHist" type="button">清除對話紀錄</button>
+  <div class="set-head">
+    <h2>設定</h2>
+    <button class="iconbtn" id="closeSettings" type="button" aria-label="關閉設定"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <div class="hint" id="setMsg"></div>
+  <div class="set-body">
+    <p class="note">所有內容只存在這支手機的瀏覽器裡。</p>
+
+    <details class="sec" id="secKeys">
+      <summary><span class="t"><b>金鑰</b><span>Claude、ElevenLabs、YouTube、Spotify</span></span></summary>
+      <div class="sec-in">
+        <div class="f"><label for="claudeKey">Claude API 金鑰</label><input id="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-…"></div>
+        <div class="f"><label for="model">大腦模型</label><select id="model"><option value="claude-haiku-5-5">Haiku 5.5（最快）</option><option value="claude-sonnet-5-5">Sonnet 5.5（較聰明）</option></select></div>
+        <div class="f"><label for="elKey">ElevenLabs API 金鑰</label><input id="elKey" type="password" autocomplete="off"><div class="hint">權限要開：文字轉語音、語音轉文字、音色讀取。</div></div>
+        <div class="f"><label for="ytKey">YouTube Data API 金鑰（選填）</label><input id="ytKey" type="password" autocomplete="off"><div class="hint">有填會直接播放最符合的影片；沒填則開啟搜尋結果。</div></div>
+        <div class="f"><label for="spId">Spotify Client ID（選填）</label><input id="spId" type="password" autocomplete="off"></div>
+        <div class="f"><label for="spSecret">Spotify Client Secret（選填）</label><input id="spSecret" type="password" autocomplete="off"><div class="hint">兩個都填會直接播放最符合的歌；沒填則開啟搜尋結果。</div></div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="t"><b>聲音</b><span>音色、語速、穩定度</span></span></summary>
+      <div class="sec-in">
+        <div class="row"><button class="btn" id="loadVoices" type="button">載入我的音色</button><button class="btn" id="testVoice" type="button">試聽</button></div>
+        <div class="hint" id="setMsg"></div>
+        <div class="f"><label for="voice">音色</label><select id="voice"><option value="">（未選，使用手機內建聲音）</option></select></div>
+        <div class="f"><label for="elModel">語音模型</label><select id="elModel"><option value="eleven_flash_v2_5">eleven_flash_v2_5（快、省點數）</option></select><div class="hint">先按「載入我的音色」才會列出全部模型。</div></div>
+        <div class="f"><label for="speed">語速 <span id="speedVal"></span></label><input id="speed" type="range" min="0.7" max="1.2" step="0.05"><div class="hint">1.00 是原速，往左變慢。</div></div>
+        <div class="f"><label for="stability">聲音穩定度 <span id="stabVal"></span></label><input id="stability" type="range" min="0.3" max="0.9" step="0.05"><div class="hint">往右較平穩，句尾較不會沙啞；往左起伏大、較有情緒。</div></div>
+        <label class="sw"><span class="tx">語氣標記<small>偶爾笑、嘆氣。只在 Eleven v3／v4 模型生效。</small></span><input type="checkbox" id="tags"></label>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="t"><b>她的個性</b><span>稱呼、說話風格、記住的事</span></span></summary>
+      <div class="sec-in">
+        <div class="f"><label for="userName">怎麼稱呼你</label><input id="userName" type="text"></div>
+        <div class="f"><label for="style">說話風格</label><textarea id="style"></textarea><div class="hint">想要她怎麼講話，直接用文字描述。</div></div>
+        <div class="f"><label for="memory">她記住的事</label><textarea id="memory"></textarea><div class="hint">一行一件，可以自己增刪。</div></div>
+        <div class="row"><button class="btn danger" id="clearHist" type="button">清除對話紀錄</button></div>
+        <div class="hint">只清掉聊天內容，記住的事會留著。</div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="t"><b>聆聽</b><span>喚醒詞、靈敏度、待命</span></span></summary>
+      <div class="sec-in">
+        <div class="f"><label for="listenMode">聽你說話的方式</label><select id="listenMode"><option value="auto">自動（建議）</option><option value="record">錄音後轉文字（iPhone 較穩）</option><option value="browser">Safari 內建辨識</option></select></div>
+        <label class="sw"><span class="tx">她說完後自動繼續聽</span><input type="checkbox" id="autoListen"></label>
+        <label class="sw"><span class="tx">常駐待命<small>安靜一陣子後不關麥克風，喊喚醒詞就能直接講。車內的聲音會送去辨識，會用到 ElevenLabs 點數。</small></span><input type="checkbox" id="standby"></label>
+        <label class="sw"><span class="tx">每一句都要先喊喚醒詞<small>載人時用，需開啟常駐待命。</small></span><input type="checkbox" id="alwaysWake"></label>
+        <div class="f"><label for="wakeWords">喚醒詞</label><input id="wakeWords" type="text"><div class="hint">用逗號分開，多寫幾個同音的寫法比較容易叫到。</div></div>
+        <div class="f"><label for="sens">麥克風靈敏度 <span id="sensVal"></span></label><input id="sens" type="range" min="1" max="5" step="1"><div class="hint">往左只收近而大聲的聲音，旁人講話較不會被收進去。</div></div>
+        <div class="hint">想要不再詢問麥克風權限：Safari 網址列左邊的圖示 → 網站設定 → 麥克風 → 允許。</div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary><span class="t"><b>音樂與導航</b><span>常去地點、開啟 App、跳回 Safari</span></span></summary>
+      <div class="sec-in">
+        <div class="f"><label for="places">常去地點</label><textarea id="places" placeholder="家=台中市○○區○○路1號&#10;隊上=○○消防分隊"></textarea><div class="hint">一行一個，格式：名稱=地址。</div></div>
+        <div class="f"><label for="musicApp">說「放歌」時預設用</label><select id="musicApp"><option value="youtube">YouTube</option><option value="spotify">Spotify</option></select></div>
+        <label class="sw"><span class="tx">自動跳到 YouTube、Spotify、Google 地圖</span><input type="checkbox" id="autoJump"></label>
+        <label class="sw"><span class="tx">導航開始後跳回 Safari<small>需先建立捷徑，名稱填在下面。</small></span><input type="checkbox" id="navReturn"></label>
+        <div class="f"><label for="navShortcut">導航用的捷徑名稱</label><input id="navShortcut" type="text"></div>
+        <label class="sw"><span class="tx">開始放歌後跳回 Safari<small>需先建立捷徑，名稱填在下面。</small></span><input type="checkbox" id="ytReturn"></label>
+        <div class="f"><label for="ytShortcut">放歌用的捷徑名稱</label><input id="ytShortcut" type="text"></div>
+        <label class="sw"><span class="tx">放歌後先不開麥克風<small>開了麥克風，iPhone 會把音樂暫停。</small></span><input type="checkbox" id="ytQuiet"></label>
+        <label class="sw"><span class="tx">跳回來後自動繼續聽</span><input type="checkbox" id="resumeOnReturn"></label>
+      </div>
+    </details>
+  </div>
+  <div class="set-foot">
+    <button class="btn primary" id="saveSettings" type="button">儲存</button>
+  </div>
 </section>
 
 <audio id="player" playsinline></audio>
@@ -688,6 +722,7 @@ function openSettings(){
   $("ytReturn").checked = !!cfg.ytReturn; $("ytShortcut").value = cfg.ytShortcut || "播歌並回來"; $("ytQuiet").checked = cfg.ytQuiet !== false;
   $("alwaysWake").checked = !!cfg.alwaysWake; $("sens").value = cfg.sens || 3; $("sensVal").textContent = SENS_NAME[cfg.sens || 3];
   $("setMsg").textContent = "";
+  $("secKeys").open = !cfg.claudeKey;
   $("settings").classList.add("open");
 }
 function readSettings(){
@@ -755,8 +790,8 @@ $("testVoice").addEventListener("click", async ()=>{
 
 /* ---------- 開場 ---------- */
 history.slice(-8).forEach(m => bubble(m.role==="user" ? "me" : "ai", m.content));
-if(!cfg.claudeKey) sys("第一次使用：點右上角 ⚙ 填入金鑰，然後點下面的大按鈕開始說話。");
-else sys("點下面的大按鈕開始說話。");
+if(!cfg.claudeKey) sys("第一次使用：點右上角的設定填入金鑰，再點下面的圓鈕開始說話。");
+else sys("點下面的圓鈕開始說話。");
 if(!SR && !useRecorder()) sys("這個瀏覽器不支援語音辨識，iPhone 請用 Safari 開啟。");
 setState("idle");
 window.__xc = {cfg, handleUser, standby: ()=> startRecListening(true), get state(){ return state; }};
