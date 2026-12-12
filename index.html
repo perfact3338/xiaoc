@@ -88,6 +88,7 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
   <label for="elModel">語音模型</label>
   <select id="elModel"><option value="eleven_flash_v2_5">eleven_flash_v2_5（快、省點數）</option></select>
   <div class="hint">沒填金鑰或沒選音色時，會用手機內建的聲音。</div>
+  <label><input type="checkbox" id="tags" style="width:auto"> 使用語氣標記（笑、嘆氣等，需選 Eleven v3 或 v4 模型）</label>
   <label for="speed">語速：<span id="speedVal"></span></label>
   <input id="speed" type="range" min="0.7" max="1.2" step="0.05">
   <div class="hint">1.0 是原速，往左變慢。調完按「試聽」。</div>
@@ -132,7 +133,7 @@ const LS = {
 const DEFAULT_STYLE = "像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。";
 const cfg = Object.assign({
   claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
-  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, style:DEFAULT_STYLE
+  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, style:DEFAULT_STYLE, tags:false
 }, LS.get("xc_cfg", {}));
 let memory = LS.get("xc_mem", []);
 let history = LS.get("xc_hist", []);   // [{role, content}] 純文字，user 開頭、交替
@@ -170,8 +171,9 @@ function silentWavUrl(){
 }
 function unlockAudio(){
   if(unlocked) return; unlocked = true;
-  try{ player.src = silentWavUrl(); const p = player.play(); if(p && p.catch) p.catch(()=>{}); }catch(e){}
-  try{ if(window.speechSynthesis){ const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } }catch(e){}
+  setSession("play-and-record");
+  try{ player.src = silentWavUrl(); const p = player.play(); if(p && p.catch) p.catch(()=>{}); setTimeout(()=>{ if(!stopCurrent) releasePlayer(); }, 400); }catch(e){}
+  try{ if(window.speechSynthesis && !(cfg.elKey && cfg.voiceId)){ const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } }catch(e){}
   requestWakeLock();
 }
 async function requestWakeLock(){
@@ -179,6 +181,8 @@ async function requestWakeLock(){
 }
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible" && unlocked) requestWakeLock(); });
 
+function setSession(t){ try{ if(navigator.audioSession && navigator.audioSession.type!==t) navigator.audioSession.type = t; }catch(e){} }
+function releasePlayer(){ try{ player.pause(); player.removeAttribute("src"); player.load(); }catch(e){} }
 let stopCurrent = null;
 function stopSpeaking(){
   if(stopCurrent){ const f = stopCurrent; stopCurrent = null; f(); }
@@ -187,7 +191,7 @@ function playBlob(blob){
   return new Promise(resolve=>{
     const url = URL.createObjectURL(blob);
     let done = false;
-    const fin = ()=>{ if(done) return; done = true; player.onended = player.onerror = null; try{ URL.revokeObjectURL(url); }catch(e){} stopCurrent = null; resolve(); };
+    const fin = ()=>{ if(done) return; done = true; player.onended = player.onerror = null; releasePlayer(); try{ URL.revokeObjectURL(url); }catch(e){} stopCurrent = null; resolve(); };
     stopCurrent = ()=>{ try{ player.pause(); }catch(e){} fin(); };
     player.onended = fin; player.onerror = fin;
     player.src = url;
@@ -238,7 +242,8 @@ async function speak(text){
 function startListening(){
   if(busy) return;
   if(!SR){ sys("這個瀏覽器不支援語音辨識，請用 Safari 開啟，或直接打字。"); setState("idle"); return; }
-  stopSpeaking();
+  stopSpeaking(); releasePlayer(); setSession("play-and-record");
+  try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){}
   let text = "", got = false;
   try{ rec = new SR(); }catch(e){ sys("無法啟動語音辨識。"); setState("idle"); return; }
   rec.lang = "zh-TW"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
@@ -280,6 +285,8 @@ function buildSystem(){
     "你是「小c」，" + cfg.userName + " 的語音副駕，透過語音跟他聊天、幫他處理事情。他常常是在開車時跟你說話。",
     "說話方式：台灣口語的繁體中文，稱呼他「" + cfg.userName + "」。每次回答一到三句，除非他要你講詳細。",
     "語氣與個性：" + (cfg.style || DEFAULT_STYLE),
+    "講話節奏要像真人在聊天：先用很短的反應接話（例如「欸」「喔對」「嗯…」「蛤」），再講重點。句子切短，用逗號和句號製造停頓，想一下的地方用「…」。不要書面語，不要一口氣講一長串，不要每句都叫他名字，也不要每次都用問句結尾。",
+    TAG_RULE(),
     "如果他認真問你是不是真人，老實說你是 AI。",
     "你的回答會被唸出來，所以不要用條列、符號、表情符號、網址或 Markdown，數字和英文用好唸的方式講。",
     "他在開車，不要叫他看螢幕或打字。聽不清楚就請他再說一次。",
@@ -289,6 +296,12 @@ function buildSystem(){
     "你記得關於他的事：\n" + mem
   ].join("\n\n");
 }
+function TAG_RULE(){
+  return cfg.tags
+    ? "你可以偶爾在句子前面加上英文的語氣標記來帶情緒，只能用這幾個：[laughs] [chuckles] [sighs] [whispers] [excited] [curious]。一則回答最多用一個，大部分時候不用。"
+    : "不要使用任何方括號標記。";
+}
+const stripTags = t => String(t).replace(/\[[^\]\n]{1,24}\]\s*/g, "").trim();
 async function callClaude(messages){
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method:"POST",
@@ -379,14 +392,15 @@ async function handleUser(text){
     return;
   }
   if(!reply) reply = turn.action ? "好，幫你處理。" : "抱歉，我剛剛沒接上，再說一次好嗎？";
-  bubble("ai", reply);
-  saveHistory(text, reply + (turn.action ? "（已執行：" + turn.action.label + "）" : ""));
-  await speak(reply);
+  const shown = stripTags(reply) || reply;
+  bubble("ai", shown);
+  saveHistory(text, shown + (turn.action ? "（已執行：" + turn.action.label + "）" : ""));
+  await speak(cfg.tags ? reply : shown);
   busy = false;
   if(state!=="speaking"){ return; }           // 被打斷，已由打斷流程接手
   setState("idle");
   if(turn.action){ launch(turn.action); return; }
-  if(cfg.autoListen && SR && document.visibilityState==="visible") startListening();
+  if(cfg.autoListen && SR && document.visibilityState==="visible") setTimeout(()=>{ if(state==="idle" && !busy) startListening(); }, 450);
 }
 
 /* ---------- 操作 ---------- */
@@ -394,7 +408,7 @@ mic.addEventListener("click", ()=>{
   unlockAudio();
   if(state==="idle") startListening();
   else if(state==="listening") stopListening();
-  else if(state==="speaking"){ setState("idle"); stopSpeaking(); busy = false; startListening(); }
+  else if(state==="speaking"){ setState("idle"); stopSpeaking(); busy = false; setTimeout(()=>{ if(state==="idle" && !busy) startListening(); }, 300); }
 });
 $("typeRow").addEventListener("submit", e=>{
   e.preventDefault(); unlockAudio();
@@ -421,7 +435,7 @@ function openSettings(){
   $("memory").value = memory.join("\n");
   $("autoListen").checked = !!cfg.autoListen; $("autoJump").checked = !!cfg.autoJump;
   $("speed").value = cfg.speed; $("speedVal").textContent = Number(cfg.speed).toFixed(2);
-  $("style").value = cfg.style || DEFAULT_STYLE;
+  $("style").value = cfg.style || DEFAULT_STYLE; $("tags").checked = !!cfg.tags;
   $("setMsg").textContent = "";
   $("settings").classList.add("open");
 }
@@ -434,7 +448,7 @@ function readSettings(){
   memory = $("memory").value.split("\n").map(s => s.trim()).filter(Boolean);
   cfg.autoListen = $("autoListen").checked; cfg.autoJump = $("autoJump").checked;
   const sp = parseFloat($("speed").value); cfg.speed = isFinite(sp) ? Math.min(1.2, Math.max(0.7, sp)) : 0.9;
-  cfg.style = $("style").value.trim() || DEFAULT_STYLE;
+  cfg.style = $("style").value.trim() || DEFAULT_STYLE; cfg.tags = $("tags").checked;
 }
 $("speed").addEventListener("input", ()=>{ $("speedVal").textContent = Number($("speed").value).toFixed(2); });
 $("openSettings").addEventListener("click", openSettings);
