@@ -30,6 +30,8 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
 #mic{width:112px;height:112px;border-radius:50%;border:none;background:#fff;color:#111;font-size:17px;font-weight:700;box-shadow:0 0 0 0 rgba(255,255,255,.4)}
 #mic.listening{background:#b3261e;color:#fff;animation:pulse 1.2s infinite}
 #mic.speaking{background:var(--ai);color:#fff}
+#mic.standby{background:#2a3350;color:#cfd8ff;animation:none}
+#status.standby{background:#2a3350;border-color:#2a3350;color:#cfd8ff}
 #mic.thinking{background:var(--warn)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(179,38,30,.6)}100%{box-shadow:0 0 0 22px rgba(179,38,30,0)}}
 #typeRow{display:flex;gap:8px;width:100%}
@@ -122,6 +124,14 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
   <input id="navShortcut">
   <div class="hint">網頁沒辦法自己跳回前景，所以交給「捷徑」做：它會開啟導航、等幾秒、再切回 Safari。捷徑名稱要跟這裡填的一模一樣。</div>
   <label><input type="checkbox" id="resumeOnReturn" style="width:auto"> 跳回來後自動繼續聽</label>
+  <label><input type="checkbox" id="standby" style="width:auto"> 常駐待命：安靜一陣子後不關麥克風，喊喚醒詞就能直接講</label>
+  <label><input type="checkbox" id="alwaysWake" style="width:auto"> 每一句都要先喊喚醒詞（載人時用，需開啟常駐待命）</label>
+  <label for="sens">麥克風靈敏度：<span id="sensVal"></span></label>
+  <input id="sens" type="range" min="1" max="5" step="1">
+  <div class="hint">往左：只收離手機近、夠大聲的聲音，旁人講話較不會被收進去。往右：小聲也收。</div>
+  <label for="wakeWords">喚醒詞（用逗號分開，寫幾個聽起來像的比較容易中）</label>
+  <input id="wakeWords">
+  <div class="hint">待命時，車上有人講話就會送去轉成文字、比對有沒有喚醒詞，沒有就丟掉。這會用到 ElevenLabs 點數，也代表車內的對話會被送去辨識。需使用「錄音後轉文字」的聽法，且畫面要停在這一頁。</div>
 
   <h3>麥克風權限</h3>
   <div class="hint">「永遠允許」要在 iPhone 裡設定，網頁本身改不了：Safari 網址列左邊的圖示 → 網站設定 → 麥克風 → 選「允許」。或到 iPhone 的 設定 → App → Safari → 麥克風 → 允許。</div>
@@ -148,7 +158,7 @@ const LS = {
 const DEFAULT_STYLE = "像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。";
 const cfg = Object.assign({
   claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
-  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true
+  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
 }, LS.get("xc_cfg", {}));
 let memory = LS.get("xc_mem", []);
 let history = LS.get("xc_hist", []);   // [{role, content}] 純文字，user 開頭、交替
@@ -164,7 +174,7 @@ const MICTXT = {idle:"點我說話", listening:"我在聽…", thinking:"想一�
 function setState(s){
   state = s;
   statusEl.textContent = LABEL[s]; statusEl.className = s==="idle" ? "" : s;
-  mic.textContent = MICTXT[s]; mic.className = s==="idle" ? "" : s;
+  mic.textContent = MICTXT[s]; mic.className = s==="idle" ? "" : s; mic.style.transform = "";
 }
 function bubble(cls, text){
   const d = document.createElement("div");
@@ -336,56 +346,96 @@ async function transcribe(blob){
   const j = await r.json();
   return convertTW(String(j.text || "").replace(/[\(（\[][^\)）\]]{1,14}[\)）\]]/g, "").trim());
 }
-async function startRecListening(){
+const SENS = {1:2.4, 2:1.6, 3:1, 4:0.75, 5:0.55};   // 靈敏度 1（只收近而大聲）到 5（很小聲也收）
+function normWake(t){ return String(t).toLowerCase().replace(/[\s,，。.!！?？、~～…"'「」]/g, ""); }
+function hasWake(text){
+  const t = normWake(text);
+  return String(cfg.wakeWords || "").split(/[,，]/).map(normWake).filter(Boolean).some(w => t.indexOf(w) >= 0);
+}
+function standbyUI(on){
+  mic.classList.toggle("standby", on); statusEl.classList.toggle("standby", on);
+  if(state==="listening"){ statusEl.textContent = on ? "待命・喊小c" : LABEL.listening; mic.textContent = on ? "喊「小c」" : MICTXT.listening; }
+}
+async function startRecListening(standby){
   if(busy || recCtl) return;
+  standby = !!standby && !!cfg.standby;
   stopSpeaking(); releasePlayer(); setSession("play-and-record");
-  setState("listening");
+  setState("listening"); standbyUI(standby);
   try{ await ensureMic(); }
-  catch(e){ sys("麥克風無法使用。請到 iPhone 設定 → Safari → 麥克風 選「允許」，再重新整理頁面。"); setState("idle"); return; }
+  catch(e){ standbyUI(false); sys("麥克風無法使用。請到 Safari 的網站設定把麥克風改成「允許」，再重新整理頁面。"); setState("idle"); return; }
   if(state!=="listening" || recCtl) return;
   const mime = ["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(m => { try{ return MediaRecorder.isTypeSupported(m); }catch(e){ return false; } });
-  let mr; const chunks = [];
-  try{ mr = mime ? new MediaRecorder(micStream, {mimeType:mime}) : new MediaRecorder(micStream); }
-  catch(e){ sys("這個瀏覽器不支援錄音。"); setState("idle"); return; }
-  mr.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
+  let mr = null, chunks = [], segAt = 0;
+  const newRecorder = ()=>{
+    chunks = [];
+    mr = mime ? new MediaRecorder(micStream, {mimeType:mime}) : new MediaRecorder(micStream);
+    const mine = chunks;
+    mr.ondataavailable = e => { if(e.data && e.data.size) mine.push(e.data); };
+    mr.start(); segAt = performance.now();
+  };
+  try{ newRecorder(); }
+  catch(e){ standbyUI(false); sys("這個瀏覽器不支援錄音。"); setState("idle"); return; }
   const TICK = 60, t0 = performance.now();
-  let spoke = false, speechMs = 0, silenceMs = 0, noise = 0, n = 0, ended = false;
+  let activeAt = t0, spoke = false, spokeAt = 0, speechMs = 0, silenceMs = 0, noise = 0, n = 0, ended = false;
+  const again = sb => { if(state==="listening" && !busy && !recCtl && document.visibilityState==="visible") startRecListening(sb); };
   const finish = send => {
     if(ended) return; ended = true;
     clearInterval(timer); mic.style.transform = ""; recCtl = null;
-    mr.onstop = async ()=>{
-      if(!send){ if(state==="listening") setState("idle"); return; }
+    const wasStandby = standby, data = chunks, rec = mr;
+    rec.onstop = async ()=>{
+      if(!send){ standbyUI(false); if(state==="listening") setState("idle"); return; }
       if(state!=="listening") return;
-      setState("thinking");
+      if(!wasStandby) setState("thinking");
       try{
-        const text = await transcribe(new Blob(chunks, {type: mr.mimeType || mime || "audio/mp4"}));
+        const text = await transcribe(new Blob(data, {type: rec.mimeType || mime || "audio/mp4"}));
+        if(wasStandby){
+          if(state!=="listening") return;
+          if(text && hasWake(text)){ standbyUI(false); handleUser(text); } else again(true);
+          return;
+        }
         if(state!=="thinking") return;
-        if(text) handleUser(text); else setState("idle");
-      }catch(e){ sys("聽寫出錯：" + e.message); setState("idle"); }
+        if(text) handleUser(text);
+        else if(cfg.standby){ setState("listening"); again(true); }
+        else setState("idle");
+      }catch(e){ standbyUI(false); sys("聽寫出錯：" + e.message); setState("idle"); }
     };
-    try{ mr.stop(); }catch(e){ mr.onstop(); }
+    try{ rec.stop(); }catch(e){ rec.onstop(); }
   };
   const timer = setInterval(()=>{
-    const el = performance.now() - t0, v = level();
-    if(el < 350){ noise = (noise*n + v)/(n+1); n++; return; }
-    const th = Math.min(0.06, Math.max(0.012, noise*2.2));
-    if(v > th){ speechMs += TICK; silenceMs = 0; if(speechMs >= 180) spoke = true; }
-    else { silenceMs += TICK; if(!spoke) speechMs = Math.max(0, speechMs - TICK/2); }
-    mic.style.transform = "scale(" + (1 + Math.min(0.14, v*5)).toFixed(3) + ")";   // 有收到聲音時按鈕會跟著動
-    if(spoke && silenceMs >= 1300) finish(true);
-    else if(!spoke && el > 15000) finish(false);
-    else if(el > 30000) finish(spoke);
+    const now = performance.now(), v = level();
+    if(now - t0 < 350){ noise = (noise*n + v)/(n+1); n++; return; }
+    const th = Math.min(0.2, Math.min(0.06, Math.max(standby ? 0.02 : 0.012, noise*(standby ? 3 : 2.2))) * (SENS[cfg.sens] || 1));
+    if(v > th){ speechMs += TICK; silenceMs = 0; if(!spoke && speechMs >= (standby ? 300 : 180)){ spoke = true; spokeAt = now; } }
+    else {
+      silenceMs += TICK;
+      if(!spoke){ speechMs = Math.max(0, speechMs - TICK/2); if(standby) noise = noise*0.98 + v*0.02; }
+    }
+    if(!standby) mic.style.transform = "scale(" + (1 + Math.min(0.14, v*5)).toFixed(3) + ")";
+    if(spoke && silenceMs >= 1300) return finish(true);
+    if(spoke && now - spokeAt > 30000) return finish(true);
+    if(!spoke && !standby && now - activeAt > 15000){
+      if(!cfg.standby) return finish(false);
+      standby = true; standbyUI(true); mic.style.transform = "";      // 安靜太久：轉成待命，等喚醒詞
+    }
+    if(standby && !spoke && speechMs === 0 && now - segAt > 8000){      // 待命時定期丟掉沒人講話的錄音
+      const old = mr; try{ old.ondataavailable = null; old.onstop = null; old.stop(); }catch(e){}
+      try{ newRecorder(); }catch(e){ finish(false); }
+    }
   }, TICK);
-  recCtl = {stop: ()=> finish(spoke || performance.now() - t0 > 800), cancel: ()=> finish(false)};
-  try{ mr.start(); }catch(e){ finish(false); sys("錄音啟動失敗。"); }
+  recCtl = {
+    stop: ()=> finish(spoke || performance.now() - activeAt > 800),
+    cancel: ()=> finish(false),
+    isStandby: ()=> standby,
+    wake: ()=>{ standby = false; activeAt = performance.now(); spoke = false; speechMs = 0; silenceMs = 0; standbyUI(false); }
+  };
 }
-function listen(){ if(useRecorder()) startRecListening(); else startListening(); }
+function listen(auto){ if(useRecorder()) startRecListening(!!auto && cfg.alwaysWake); else startListening(); }
 let leftForAction = false;
 document.addEventListener("visibilitychange", ()=>{
-  if(document.visibilityState!=="visible"){ if(recCtl) recCtl.cancel(); releaseMic(); return; }
-  if(leftForAction && cfg.resumeOnReturn && unlocked){
+  if(document.visibilityState!=="visible"){ if(recCtl) recCtl.cancel(); releaseMic(); if(state==="listening" && !busy) setState("idle"); return; }
+  if((leftForAction || cfg.standby) && cfg.resumeOnReturn && unlocked){
     leftForAction = false;
-    setTimeout(()=>{ if(document.visibilityState==="visible" && state==="idle" && !busy){ primeAudioContext(); listen(); } }, 700);
+    setTimeout(()=>{ if(document.visibilityState==="visible" && state==="idle" && !busy){ primeAudioContext(); listen(true); } }, 700);
   }
 });
 
@@ -522,7 +572,7 @@ async function handleUser(text){
   if(state!=="speaking"){ return; }           // 被打斷，已由打斷流程接手
   setState("idle");
   if(turn.action){ launch(turn.action); return; }
-  if(cfg.autoListen && (SR || useRecorder()) && document.visibilityState==="visible") setTimeout(()=>{ if(state==="idle" && !busy) listen(); }, 450);
+  if(cfg.autoListen && (SR || useRecorder()) && document.visibilityState==="visible") setTimeout(()=>{ if(state==="idle" && !busy) listen(true); }, 450);
 }
 
 /* ---------- 操作 ---------- */
@@ -530,7 +580,7 @@ mic.addEventListener("click", ()=>{
   unlockAudio();
   primeAudioContext();
   if(state==="idle") listen();
-  else if(state==="listening"){ if(recCtl) recCtl.stop(); else stopListening(); }
+  else if(state==="listening"){ if(recCtl && recCtl.isStandby()) recCtl.wake(); else if(recCtl) recCtl.stop(); else stopListening(); }
   else if(state==="speaking"){ setState("idle"); stopSpeaking(); busy = false; setTimeout(()=>{ if(state==="idle" && !busy) listen(); }, 300); }
 });
 $("typeRow").addEventListener("submit", e=>{
@@ -560,6 +610,8 @@ function openSettings(){
   $("speed").value = cfg.speed; $("speedVal").textContent = Number(cfg.speed).toFixed(2);
   $("style").value = cfg.style || DEFAULT_STYLE; $("tags").checked = !!cfg.tags; $("listenMode").value = cfg.listenMode || "auto";
   $("navReturn").checked = !!cfg.navReturn; $("navShortcut").value = cfg.navShortcut || "導航並回來"; $("resumeOnReturn").checked = !!cfg.resumeOnReturn;
+  $("standby").checked = !!cfg.standby; $("wakeWords").value = cfg.wakeWords || "";
+  $("alwaysWake").checked = !!cfg.alwaysWake; $("sens").value = cfg.sens || 3; $("sensVal").textContent = SENS_NAME[cfg.sens || 3];
   $("setMsg").textContent = "";
   $("settings").classList.add("open");
 }
@@ -574,7 +626,11 @@ function readSettings(){
   const sp = parseFloat($("speed").value); cfg.speed = isFinite(sp) ? Math.min(1.2, Math.max(0.7, sp)) : 0.9;
   cfg.style = $("style").value.trim() || DEFAULT_STYLE; cfg.tags = $("tags").checked; cfg.listenMode = $("listenMode").value || "auto";
   cfg.navReturn = $("navReturn").checked; cfg.navShortcut = $("navShortcut").value.trim() || "導航並回來"; cfg.resumeOnReturn = $("resumeOnReturn").checked;
+  cfg.alwaysWake = $("alwaysWake").checked; cfg.sens = Math.min(5, Math.max(1, parseInt($("sens").value, 10) || 3));
+  cfg.standby = $("standby").checked; cfg.wakeWords = $("wakeWords").value.trim() || "小c,小西,小希,小溪";
 }
+const SENS_NAME = {1:"很低", 2:"低", 3:"標準", 4:"高", 5:"很高"};
+$("sens").addEventListener("input", ()=>{ $("sensVal").textContent = SENS_NAME[$("sens").value] || ""; });
 $("speed").addEventListener("input", ()=>{ $("speedVal").textContent = Number($("speed").value).toFixed(2); });
 $("openSettings").addEventListener("click", openSettings);
 $("closeSettings").addEventListener("click", ()=> $("settings").classList.remove("open"));
@@ -623,7 +679,7 @@ if(!cfg.claudeKey) sys("第一次使用：點右上角 ⚙ 填入金鑰，然後
 else sys("點下面的大按鈕開始說話。");
 if(!SR && !useRecorder()) sys("這個瀏覽器不支援語音辨識，iPhone 請用 Safari 開啟。");
 setState("idle");
-window.__xc = {cfg, handleUser, get state(){ return state; }};
+window.__xc = {cfg, handleUser, standby: ()=> startRecListening(true), get state(){ return state; }};
 })();
 </script>
 </body>
