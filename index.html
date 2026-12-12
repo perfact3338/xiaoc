@@ -19,7 +19,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
-body{background:radial-gradient(120% 60% at 50% -10%, rgba(255,150,120,.13), transparent 60%), var(--night);color:var(--text);font-family:var(--sans);font-size:17px;line-height:1.5;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body{background:radial-gradient(120% 60% at 50% -10%, var(--sky, rgba(255,150,120,.13)), transparent 60%), var(--night);color:var(--text);font-family:var(--sans);font-size:17px;line-height:1.5;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 button,input,select,textarea{font-family:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--glow);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -33,13 +33,18 @@ header h1{font-family:var(--kai);font-size:26px;font-weight:700;margin:0;letter-
 /* 對話 */
 #chat{flex:1;overflow-y:auto;padding:10px 18px 18px;display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
 .b{max-width:86%;white-space:pre-wrap;word-break:break-word}
-.b.me{align-self:flex-end;background:var(--raise);color:#ddd6ee;padding:9px 14px;border-radius:18px 18px 6px 18px;font-size:16px}
-.b.ai{align-self:flex-start;font-family:var(--kai);font-size:20px;line-height:1.6;padding:12px 16px;border-radius:6px 20px 20px 20px;background:linear-gradient(180deg, rgba(255,179,138,.14), rgba(255,179,138,.07));border:1px solid rgba(255,179,138,.22)}
-.b.sys{align-self:center;max-width:94%;font-size:14px;color:var(--muted);text-align:center;padding:2px 8px}
+.b.me{align-self:flex-end;background:var(--raise);color:#ddd6ee;padding:9px 14px;border-radius:18px 18px 6px 18px;font-size:calc(16px*var(--fs,1))}
+.b.ai{align-self:flex-start;font-family:var(--kai);font-size:calc(20px*var(--fs,1));line-height:1.6;padding:12px 16px;border-radius:6px 20px 20px 20px;background:linear-gradient(180deg, rgba(255,179,138,.14), rgba(255,179,138,.07));border:1px solid rgba(255,179,138,.22)}
+.b.sys{align-self:center;max-width:94%;font-size:calc(14px*var(--fs,1));color:var(--muted);text-align:center;padding:2px 8px}
 .b.interim{opacity:.55}
 .card{align-self:stretch;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:8px}
 .card a{display:block;text-align:center;background:var(--glow);color:#2a1a12;text-decoration:none;font-weight:700;font-size:19px;padding:15px;border-radius:14px}
 .card small{color:var(--muted);font-size:13px;text-align:center}
+/* 自訂背景照片：蓋一層暗色讓字看得清楚 */
+html{background:var(--night)}
+body.hasbg{background:transparent}
+body.hasbg::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(10,8,18,.58),rgba(10,8,18,.8)), var(--bgimg) center/cover no-repeat}
+body.hasbg .b.me{background:rgba(43,38,68,.86)} body.hasbg .b.ai{background:rgba(40,30,34,.78)} body.hasbg .b.sys{color:#d9d3ea;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 
 /* 底部：狀態、球、打字 */
 footer{padding:6px 18px 14px;display:flex;flex-direction:column;align-items:center;gap:12px}
@@ -162,6 +167,20 @@ details.sec[open] > summary::after{transform:rotate(-135deg)}
     </details>
 
     <details class="sec">
+      <summary><span class="t"><b>外觀與回饋</b><span>字體大小、背景、音效、震動</span></span></summary>
+      <div class="sec-in">
+        <div class="f"><label for="fontSize">對話字體大小</label><select id="fontSize"><option value="s">小</option><option value="m">標準</option><option value="l">大</option><option value="xl">特大</option></select></div>
+        <div class="f"><label for="theme">背景色調</label><select id="theme"><option value="plum">夜紫（預設）</option><option value="ocean">深海藍</option><option value="forest">墨綠</option><option value="cocoa">暖棕</option><option value="black">純黑</option></select></div>
+        <div class="f"><span class="lab">背景照片</span>
+          <div class="row" style="margin-top:0"><button class="btn" id="bgPick" type="button">從相簿選照片</button><button class="btn danger" id="bgClear" type="button">移除照片</button></div>
+          <input id="bgFile" type="file" accept="image/*" hidden>
+          <div class="hint" id="bgMsg">照片會自動壓暗，讓字看得清楚。只存在這支手機裡。</div></div>
+        <label class="sw"><span class="tx">提示音效<small>開始聽、聽完、被喚醒、出錯時各有一聲短音，開車不用看螢幕。</small></span><input type="checkbox" id="sfx"></label>
+        <label class="sw"><span class="tx">按鈕震動<small>按圓鈕和送出時輕震一下。部分 iPhone 系統版本不支援。</small></span><input type="checkbox" id="haptic"></label>
+      </div>
+    </details>
+
+    <details class="sec">
       <summary><span class="t"><b>聆聽</b><span>喚醒詞、靈敏度、待命</span></span></summary>
       <div class="sec-in">
         <div class="f"><label for="listenMode">聽你說話的方式</label><select id="listenMode"><option value="auto">自動（建議）</option><option value="record">錄音後轉文字（iPhone 較穩）</option><option value="browser">Safari 內建辨識</option></select></div>
@@ -209,7 +228,7 @@ const DEFAULT_STYLE = "像跟他很親近的另一半在講話，溫柔、有耐
 const OLD_STYLES = ["像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。"];
 const cfg = Object.assign({
   claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
-  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.65, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, ytReturn:false, ytShortcut:"播歌並回來", ytQuiet:true, spId:"", spSecret:"", musicApp:"youtube", standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
+  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.65, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, fontSize:"m", theme:"plum", sfx:true, haptic:true, ytReturn:false, ytShortcut:"播歌並回來", ytQuiet:true, spId:"", spSecret:"", musicApp:"youtube", standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
 }, LS.get("xc_cfg", {}));
 if(OLD_STYLES.indexOf(cfg.style) >= 0){ cfg.style = DEFAULT_STYLE; LS.set("xc_cfg", cfg); }   // 沒自己改過的人，換成新的預設語氣
 let memory = LS.get("xc_mem", []);
@@ -218,6 +237,82 @@ let state = "idle";
 let rec = null, silenceTimer = null, interimEl = null;
 let busy = false, unlocked = false, wakeLock = null;
 const chat = $("chat"), mic = $("mic"), statusEl = $("status"), player = $("player");
+
+/* ---------- 外觀 ---------- */
+const THEMES = {
+  plum:  {night:"#171425", panel:"#221e35", raise:"#2b2644", line:"#37314f", sky:"rgba(255,150,120,.13)"},
+  ocean: {night:"#0f1b2b", panel:"#172840", raise:"#1f3350", line:"#2b4466", sky:"rgba(120,190,255,.14)"},
+  forest:{night:"#121f1b", panel:"#1a2c26", raise:"#223a32", line:"#2f4d43", sky:"rgba(160,230,190,.12)"},
+  cocoa: {night:"#1f1714", panel:"#2c211d", raise:"#3a2c27", line:"#4c3a33", sky:"rgba(255,190,130,.14)"},
+  black: {night:"#000000", panel:"#141414", raise:"#1e1e1e", line:"#2c2c2c", sky:"rgba(255,255,255,.05)"}
+};
+const FONT_SCALE = {s:0.9, m:1, l:1.18, xl:1.36};
+function applyLook(){
+  const root = document.documentElement.style, t = THEMES[cfg.theme] || THEMES.plum;
+  for(const k in t) root.setProperty("--" + k, t[k]);
+  root.setProperty("--fs", FONT_SCALE[cfg.fontSize] || 1);
+  const meta = document.querySelector('meta[name="theme-color"]'); if(meta) meta.setAttribute("content", t.night);
+  let img = null; try{ img = localStorage.getItem("xc_bg"); }catch(e){}
+  if(img){ root.setProperty("--bgimg", 'url("' + img + '")'); document.body.classList.add("hasbg"); }
+  else { root.removeProperty("--bgimg"); document.body.classList.remove("hasbg"); }
+}
+function pickBackground(file){
+  return new Promise((resolve, reject)=>{
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = ()=>{
+      try{
+        const max = 1400, k = Math.min(1, max / Math.max(im.width, im.height));
+        const c = document.createElement("canvas"); c.width = Math.round(im.width*k); c.height = Math.round(im.height*k);
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        const data = c.toDataURL("image/jpeg", 0.8);
+        localStorage.setItem("xc_bg", data);
+        if(localStorage.getItem("xc_bg") !== data) throw new Error("存不進去");
+        resolve();
+      }catch(e){ reject(e); } finally { URL.revokeObjectURL(url); }
+    };
+    im.onerror = ()=>{ URL.revokeObjectURL(url); reject(new Error("這張照片讀不了")); };
+    im.src = url;
+  });
+}
+
+/* ---------- 音效與震動 ---------- */
+const SFX = {
+  listen:[[660,0,.07],[880,.08,.10]],            // 開始聽：往上兩聲
+  heard: [[880,0,.06],[660,.07,.09]],            // 聽完了：往下兩聲
+  wake:  [[784,0,.08],[988,.09,.08],[1175,.18,.14]],   // 被喚醒：三聲上行
+  error: [[330,0,.12],[247,.13,.18]]             // 出錯：低兩聲
+};
+function sfx(name){
+  if(!cfg.sfx || !SFX[name]) return;
+  try{
+    primeAudioContext(); if(!actx) return;
+    const now = actx.currentTime + 0.01;
+    for(const [f,t,d] of SFX[name]){
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, now+t);
+      g.gain.exponentialRampToValueAtTime(0.16, now+t+0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now+t+d);
+      o.connect(g); g.connect(actx.destination);
+      o.start(now+t); o.stop(now+t+d+0.03);
+    }
+  }catch(e){}
+}
+let hapLabel = null;
+function haptic(){
+  if(!cfg.haptic) return;
+  try{
+    if(navigator.vibrate){ navigator.vibrate(12); return; }
+    if(!hapLabel){      // iPhone 沒有震動 API，借用系統開關元件切換時的觸感
+      hapLabel = document.createElement("label");
+      hapLabel.setAttribute("aria-hidden", "true");
+      hapLabel.style.cssText = "position:fixed;left:-200px;top:0;opacity:0;pointer-events:none";
+      const i = document.createElement("input"); i.type = "checkbox"; i.setAttribute("switch", ""); i.tabIndex = -1;
+      hapLabel.appendChild(i); document.body.appendChild(hapLabel);
+    }
+    hapLabel.click();
+  }catch(e){}
+}
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 /* ---------- 畫面 ---------- */
@@ -347,7 +442,7 @@ function startListening(){
     if(state!=="listening") return;
     if(got && text) handleUser(text); else setState("idle");
   };
-  try{ rec.start(); setState("listening"); }
+  try{ rec.start(); setState("listening"); sfx("listen"); }
   catch(e){ rec = null; setState("idle"); }
 }
 function stopListening(){ try{ rec && rec.stop(); }catch(e){} }
@@ -417,6 +512,7 @@ async function startRecListening(standby){
   try{ await ensureMic(); }
   catch(e){ standbyUI(false); sys("麥克風無法使用。請到 Safari 的網站設定把麥克風改成「允許」，再重新整理頁面。"); setState("idle"); return; }
   if(state!=="listening" || recCtl) return;
+  if(!standby) sfx("listen");
   const mime = ["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(m => { try{ return MediaRecorder.isTypeSupported(m); }catch(e){ return false; } });
   let mr = null, chunks = [], segAt = 0;
   const newRecorder = ()=>{
@@ -428,7 +524,7 @@ async function startRecListening(standby){
   };
   try{ newRecorder(); }
   catch(e){ standbyUI(false); sys("這個瀏覽器不支援錄音。"); setState("idle"); return; }
-  const TICK = 60, t0 = performance.now();
+  const TICK = 60, t0 = performance.now() + (cfg.sfx && !standby ? 260 : 0);    // 等提示音播完再開始量環境音
   let activeAt = t0, spoke = false, spokeAt = 0, speechMs = 0, silenceMs = 0, noise = 0, n = 0, ended = false;
   const again = sb => { if(state==="listening" && !busy && !recCtl && document.visibilityState==="visible") startRecListening(sb); };
   const finish = send => {
@@ -438,24 +534,25 @@ async function startRecListening(standby){
     rec.onstop = async ()=>{
       if(!send){ standbyUI(false); if(state==="listening") setState("idle"); return; }
       if(state!=="listening") return;
-      if(!wasStandby) setState("thinking");
+      if(!wasStandby){ setState("thinking"); sfx("heard"); }
       try{
         const text = await transcribe(new Blob(data, {type: rec.mimeType || mime || "audio/mp4"}));
         if(wasStandby){
           if(state!=="listening") return;
-          if(text && hasWake(text)){ standbyUI(false); handleUser(text); } else again(true);
+          if(text && hasWake(text)){ standbyUI(false); sfx("wake"); handleUser(text); } else again(true);
           return;
         }
         if(state!=="thinking") return;
         if(text) handleUser(text);
         else if(cfg.standby){ setState("listening"); again(true); }
         else setState("idle");
-      }catch(e){ standbyUI(false); sys("聽寫出錯：" + e.message); setState("idle"); }
+      }catch(e){ standbyUI(false); sys("聽寫出錯：" + e.message); sfx("error"); setState("idle"); }
     };
     try{ rec.stop(); }catch(e){ rec.onstop(); }
   };
   const timer = setInterval(()=>{
     const now = performance.now(), v = level();
+    if(now < t0) return;
     if(now - t0 < 350){ noise = (noise*n + v)/(n+1); n++; return; }
     const th = Math.min(0.2, Math.min(0.06, Math.max(standby ? 0.02 : 0.012, noise*(standby ? 3 : 2.2))) * (SENS[cfg.sens] || 1));
     if(v > th){ speechMs += TICK; silenceMs = 0; if(!spoke && speechMs >= (standby ? 300 : 180)){ spoke = true; spokeAt = now; } }
@@ -661,7 +758,7 @@ async function handleUser(text){
       messages.push({role:"assistant", content:blocks.filter(b => !(b.type==="text" && !String(b.text||"").trim()))}, {role:"user", content:results});
     }
   }catch(e){
-    sys("連線出錯：" + e.message);
+    sys("連線出錯：" + e.message); sfx("error");
     await speak("欸，我剛剛沒連上，你再說一次。");
     busy = false;
     if(state!=="speaking") return;
@@ -683,14 +780,14 @@ async function handleUser(text){
 
 /* ---------- 操作 ---------- */
 mic.addEventListener("click", ()=>{
-  unlockAudio();
+  haptic(); unlockAudio();
   primeAudioContext();
   if(state==="idle") listen();
   else if(state==="listening"){ if(recCtl && recCtl.isStandby()) recCtl.wake(); else if(recCtl) recCtl.stop(); else stopListening(); }
   else if(state==="speaking"){ setState("idle"); stopSpeaking(); busy = false; setTimeout(()=>{ if(state==="idle" && !busy) listen(); }, 300); }
 });
 $("typeRow").addEventListener("submit", e=>{
-  e.preventDefault(); unlockAudio();
+  e.preventDefault(); haptic(); unlockAudio();
   const v = $("typed").value.trim(); if(!v || busy) return;
   $("typed").value = ""; $("typed").blur();
   if(state==="listening"){ setState("idle"); if(recCtl) recCtl.cancel(); try{ rec && rec.abort(); }catch(_){ } }
@@ -721,6 +818,8 @@ function openSettings(){
   $("spId").value = cfg.spId || ""; $("spSecret").value = cfg.spSecret || ""; $("musicApp").value = cfg.musicApp || "youtube";
   $("ytReturn").checked = !!cfg.ytReturn; $("ytShortcut").value = cfg.ytShortcut || "播歌並回來"; $("ytQuiet").checked = cfg.ytQuiet !== false;
   $("alwaysWake").checked = !!cfg.alwaysWake; $("sens").value = cfg.sens || 3; $("sensVal").textContent = SENS_NAME[cfg.sens || 3];
+  $("fontSize").value = cfg.fontSize || "m"; $("theme").value = cfg.theme || "plum";
+  $("sfx").checked = cfg.sfx !== false; $("haptic").checked = cfg.haptic !== false;
   $("setMsg").textContent = "";
   $("secKeys").open = !cfg.claudeKey;
   $("settings").classList.add("open");
@@ -732,6 +831,8 @@ function readSettings(){
   cfg.userName = $("userName").value.trim() || "豆甫"; cfg.ytKey = $("ytKey").value.trim();
   cfg.places = $("places").value.split("\n").map(l=>{ const i = l.indexOf("="); return i<0 ? {name:l.trim(), addr:""} : {name:l.slice(0,i).trim(), addr:l.slice(i+1).trim()}; }).filter(p => p.name);
   memory = $("memory").value.split("\n").map(s => s.trim()).filter(Boolean);
+  cfg.fontSize = $("fontSize").value || "m"; cfg.theme = $("theme").value || "plum";
+  cfg.sfx = $("sfx").checked; cfg.haptic = $("haptic").checked;
   cfg.autoListen = $("autoListen").checked; cfg.autoJump = $("autoJump").checked;
   const stb = parseFloat($("stability").value); cfg.stability = isFinite(stb) ? Math.min(0.9, Math.max(0.3, stb)) : 0.65;
   const sp = parseFloat($("speed").value); cfg.speed = isFinite(sp) ? Math.min(1.2, Math.max(0.7, sp)) : 0.9;
@@ -748,9 +849,21 @@ $("sens").addEventListener("input", ()=>{ $("sensVal").textContent = SENS_NAME[$
 $("stability").addEventListener("input", ()=>{ $("stabVal").textContent = Number($("stability").value).toFixed(2); });
 $("speed").addEventListener("input", ()=>{ $("speedVal").textContent = Number($("speed").value).toFixed(2); });
 $("openSettings").addEventListener("click", openSettings);
-$("closeSettings").addEventListener("click", ()=> $("settings").classList.remove("open"));
+$("closeSettings").addEventListener("click", ()=>{ $("settings").classList.remove("open"); applyLook(); });
+// 字體和色調一選就先預覽，按儲存才會留下來
+function previewLook(){ const keep = {f:cfg.fontSize, t:cfg.theme}; cfg.fontSize = $("fontSize").value; cfg.theme = $("theme").value; applyLook(); cfg.fontSize = keep.f; cfg.theme = keep.t; }
+$("fontSize").addEventListener("change", previewLook); $("theme").addEventListener("change", previewLook);
+$("bgPick").addEventListener("click", ()=> $("bgFile").click());
+$("bgFile").addEventListener("change", async ()=>{
+  const f = $("bgFile").files && $("bgFile").files[0]; if(!f) return;
+  $("bgMsg").textContent = "處理中…";
+  try{ await pickBackground(f); previewLook(); $("bgMsg").textContent = "背景已換好。"; }
+  catch(e){ $("bgMsg").textContent = "沒換成功：" + (e.message || "照片太大") + "。換一張小一點的試試。"; }
+  $("bgFile").value = "";
+});
+$("bgClear").addEventListener("click", ()=>{ try{ localStorage.removeItem("xc_bg"); }catch(e){} previewLook(); $("bgMsg").textContent = "已移除照片，回到純色背景。"; });
 $("saveSettings").addEventListener("click", ()=>{
-  readSettings(); LS.set("xc_cfg", cfg); LS.set("xc_mem", memory);
+  haptic(); readSettings(); LS.set("xc_cfg", cfg); LS.set("xc_mem", memory); applyLook();
   $("settings").classList.remove("open"); sys("設定已儲存。");
 });
 $("clearHist").addEventListener("click", ()=>{
@@ -789,6 +902,7 @@ $("testVoice").addEventListener("click", async ()=>{
 });
 
 /* ---------- 開場 ---------- */
+applyLook();
 history.slice(-8).forEach(m => bubble(m.role==="user" ? "me" : "ai", m.content));
 if(!cfg.claudeKey) sys("第一次使用：點右上角的設定填入金鑰，再點下面的圓鈕開始說話。");
 else sys("點下面的圓鈕開始說話。");
