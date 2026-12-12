@@ -88,10 +88,15 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
   <label for="elModel">語音模型</label>
   <select id="elModel"><option value="eleven_flash_v2_5">eleven_flash_v2_5（快、省點數）</option></select>
   <div class="hint">沒填金鑰或沒選音色時，會用手機內建的聲音。</div>
+  <label for="speed">語速：<span id="speedVal"></span></label>
+  <input id="speed" type="range" min="0.7" max="1.2" step="0.05">
+  <div class="hint">1.0 是原速，往左變慢。調完按「試聽」。</div>
 
   <h3>個人化</h3>
   <label for="userName">怎麼稱呼你</label>
   <input id="userName">
+  <label for="style">說話風格（想怎麼調就怎麼寫）</label>
+  <textarea id="style"></textarea>
   <label for="places">常去地點（一行一個，格式：名稱=地址）</label>
   <textarea id="places" placeholder="家=台中市○○區○○路1號&#10;隊上=○○消防分隊"></textarea>
   <label for="memory">小c 記住的事（一行一件，可自行增刪）</label>
@@ -124,9 +129,10 @@ const LS = {
   get(k,d){ try{ const v = localStorage.getItem(k); return v==null ? d : JSON.parse(v); }catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 };
+const DEFAULT_STYLE = "像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。";
 const cfg = Object.assign({
   claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
-  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true
+  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, style:DEFAULT_STYLE
 }, LS.get("xc_cfg", {}));
 let memory = LS.get("xc_mem", []);
 let history = LS.get("xc_hist", []);   // [{role, content}] 純文字，user 開頭、交替
@@ -185,6 +191,7 @@ function playBlob(blob){
     stopCurrent = ()=>{ try{ player.pause(); }catch(e){} fin(); };
     player.onended = fin; player.onerror = fin;
     player.src = url;
+    try{ player.defaultPlaybackRate = cfg.speed; player.playbackRate = cfg.speed; }catch(e){}
     const p = player.play(); if(p && p.catch) p.catch(fin);
   });
 }
@@ -196,7 +203,7 @@ function speakBuiltin(text){
     const t = setTimeout(fin, Math.min(60000, 4000 + text.length*400));
     stopCurrent = ()=>{ try{ speechSynthesis.cancel(); }catch(e){} fin(); };
     try{
-      const u = new SpeechSynthesisUtterance(text); u.lang = "zh-TW";
+      const u = new SpeechSynthesisUtterance(text); u.lang = "zh-TW"; u.rate = cfg.speed;
       const vs = speechSynthesis.getVoices().filter(v => /zh[-_]TW/i.test(v.lang));
       if(vs.length) u.voice = vs[0];
       u.onend = fin; u.onerror = fin;
@@ -271,7 +278,9 @@ function buildSystem(){
   const mem = memory.length ? memory.map(m => "- " + m).join("\n") : "（目前沒有）";
   return [
     "你是「小c」，" + cfg.userName + " 的語音副駕，透過語音跟他聊天、幫他處理事情。他常常是在開車時跟你說話。",
-    "說話方式：台灣口語的繁體中文，自然、像朋友，稱呼他「" + cfg.userName + "」。每次回答一到三句，除非他要你講詳細。",
+    "說話方式：台灣口語的繁體中文，稱呼他「" + cfg.userName + "」。每次回答一到三句，除非他要你講詳細。",
+    "語氣與個性：" + (cfg.style || DEFAULT_STYLE),
+    "如果他認真問你是不是真人，老實說你是 AI。",
     "你的回答會被唸出來，所以不要用條列、符號、表情符號、網址或 Markdown，數字和英文用好唸的方式講。",
     "他在開車，不要叫他看螢幕或打字。聽不清楚就請他再說一次。",
     "工具：想聽歌或看影片用 play_youtube；要去某個地方用 navigate；他說了值得長期記住的事用 remember。呼叫工具後用一句話口頭回報，例如「好，幫你放」。",
@@ -411,6 +420,8 @@ function openSettings(){
   $("places").value = cfg.places.map(p => p.name + "=" + p.addr).join("\n");
   $("memory").value = memory.join("\n");
   $("autoListen").checked = !!cfg.autoListen; $("autoJump").checked = !!cfg.autoJump;
+  $("speed").value = cfg.speed; $("speedVal").textContent = Number(cfg.speed).toFixed(2);
+  $("style").value = cfg.style || DEFAULT_STYLE;
   $("setMsg").textContent = "";
   $("settings").classList.add("open");
 }
@@ -422,7 +433,10 @@ function readSettings(){
   cfg.places = $("places").value.split("\n").map(l=>{ const i = l.indexOf("="); return i<0 ? {name:l.trim(), addr:""} : {name:l.slice(0,i).trim(), addr:l.slice(i+1).trim()}; }).filter(p => p.name);
   memory = $("memory").value.split("\n").map(s => s.trim()).filter(Boolean);
   cfg.autoListen = $("autoListen").checked; cfg.autoJump = $("autoJump").checked;
+  const sp = parseFloat($("speed").value); cfg.speed = isFinite(sp) ? Math.min(1.2, Math.max(0.7, sp)) : 0.9;
+  cfg.style = $("style").value.trim() || DEFAULT_STYLE;
 }
+$("speed").addEventListener("input", ()=>{ $("speedVal").textContent = Number($("speed").value).toFixed(2); });
 $("openSettings").addEventListener("click", openSettings);
 $("closeSettings").addEventListener("click", ()=> $("settings").classList.remove("open"));
 $("saveSettings").addEventListener("click", ()=>{
@@ -457,7 +471,7 @@ $("loadVoices").addEventListener("click", async ()=>{
 $("testVoice").addEventListener("click", async ()=>{
   unlockAudio(); readSettings();
   const msg = $("setMsg"); msg.textContent = "試聽中…";
-  const line = cfg.userName + "，我是小c，聽得到嗎？";
+  const line = cfg.userName + "，欸你終於上車了喔，今天想去哪？";
   try{
     if(cfg.elKey && cfg.voiceId){ await playBlob(await elevenTTS(line)); msg.textContent = "這是 ElevenLabs 的聲音。"; }
     else { await speakBuiltin(line); msg.textContent = "這是手機內建的聲音（尚未選 ElevenLabs 音色）。"; }
