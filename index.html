@@ -90,7 +90,7 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
   <label for="elModel">語音模型</label>
   <select id="elModel"><option value="eleven_flash_v2_5">eleven_flash_v2_5（快、省點數）</option></select>
   <div class="hint">沒填金鑰或沒選音色時，會用手機內建的聲音。</div>
-  <label><input type="checkbox" id="tags" style="width:auto"> 使用語氣標記（笑、嘆氣等，需選 Eleven v3 或 v4 模型）</label>
+  <label><input type="checkbox" id="tags" style="width:auto"> 使用語氣標記（笑、嘆氣等）。只有選 Eleven v3 或 v4 模型時才會生效，其他模型自動忽略</label>
   <label for="stability">聲音穩定度：<span id="stabVal"></span></label>
   <input id="stability" type="range" min="0.3" max="0.9" step="0.05">
   <div class="hint">往右：聲音較平穩，句尾比較不會沙啞或有氣泡音，但太高會變平淡。往左：起伏大、較有情緒。</div>
@@ -472,8 +472,10 @@ function buildSystem(){
     "你記得關於他的事：\n" + mem
   ].join("\n\n");
 }
+// 語氣標記只有 Eleven v3／v4 看得懂；其他模型會把標記當成英文字唸出來，所以一律不送
+function tagsOn(){ return !!(cfg.tags && cfg.elKey && cfg.voiceId && /v[34]/i.test(cfg.elModel) && !/flash|turbo/i.test(cfg.elModel)); }
 function TAG_RULE(){
-  return cfg.tags
+  return tagsOn()
     ? "你可以偶爾在句子前面加上英文的語氣標記來帶情緒，只能用這幾個：[laughs] [chuckles] [sighs] [whispers] [excited] [curious]。一則回答最多用一個，大部分時候不用。"
     : "不要使用任何方括號標記。";
 }
@@ -574,7 +576,7 @@ async function handleUser(text){
   const shown = stripTags(reply) || reply;
   bubble("ai", shown);
   saveHistory(text, shown + (turn.action ? "（已執行：" + turn.action.label + "）" : ""));
-  await speak(cfg.tags ? reply : shown);
+  await speak(tagsOn() ? reply : shown);
   busy = false;
   if(state!=="speaking"){ return; }           // 被打斷，已由打斷流程接手
   setState("idle");
