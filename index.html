@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>小c 語音副駕</title>
+<style>
+:root{--bg:#0f1115;--panel:#181b22;--line:#2a2f3a;--text:#eef1f6;--muted:#9aa3b2;--me:#2b6cff;--ai:#1f8f5f;--warn:#ffb020;--danger:#ff5d5d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-size:17px}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+header h1{font-size:19px;margin:0;font-weight:700}
+#status{margin-left:auto;font-size:14px;padding:5px 12px;border-radius:999px;background:var(--panel);color:var(--muted);border:1px solid var(--line)}
+#status.listening{color:#fff;background:#b3261e;border-color:#b3261e}
+#status.thinking{color:#111;background:var(--warn);border-color:var(--warn)}
+#status.speaking{color:#fff;background:var(--ai);border-color:var(--ai)}
+.iconbtn{background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;width:40px;height:40px;font-size:19px}
+#chat{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+.b{max-width:84%;padding:10px 14px;border-radius:16px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.b.me{align-self:flex-end;background:var(--me);border-bottom-right-radius:4px}
+.b.ai{align-self:flex-start;background:var(--ai);border-bottom-left-radius:4px}
+.b.sys{align-self:center;background:var(--panel);color:var(--muted);font-size:14px;border:1px solid var(--line);max-width:94%}
+.b.interim{opacity:.6}
+.card{align-self:stretch;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card a{display:block;text-align:center;background:#fff;color:#111;text-decoration:none;font-weight:700;font-size:20px;padding:16px;border-radius:12px}
+.card small{color:var(--muted)}
+footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px;align-items:center}
+#mic{width:112px;height:112px;border-radius:50%;border:none;background:#fff;color:#111;font-size:17px;font-weight:700;box-shadow:0 0 0 0 rgba(255,255,255,.4)}
+#mic.listening{background:#b3261e;color:#fff;animation:pulse 1.2s infinite}
+#mic.speaking{background:var(--ai);color:#fff}
+#mic.thinking{background:var(--warn)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(179,38,30,.6)}100%{box-shadow:0 0 0 22px rgba(179,38,30,0)}}
+#typeRow{display:flex;gap:8px;width:100%}
+#typeRow input{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:11px 12px;font-size:16px}
+#typeRow button,.btn{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:11px 14px;font-size:16px}
+.btn.primary{background:#fff;color:#111;border-color:#fff;font-weight:700}
+.btn.danger{color:var(--danger)}
+#settings{position:fixed;inset:0;background:var(--bg);overflow-y:auto;padding:calc(14px + env(safe-area-inset-top)) 16px 40px;display:none;z-index:10}
+#settings.open{display:block}
+#settings h2{margin:0 0 4px;font-size:21px}
+#settings h3{margin:22px 0 6px;font-size:16px;color:var(--muted);font-weight:600}
+#settings label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+#settings input,#settings select,#settings textarea{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px;font-size:16px;font-family:inherit}
+#settings textarea{min-height:92px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.hint{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.5}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>小c</h1>
+  <span id="status">待命</span>
+  <button class="iconbtn" id="openSettings" aria-label="設定">⚙</button>
+</header>
+
+<main id="chat" aria-live="polite"></main>
+
+<footer>
+  <button id="mic">點我說話</button>
+  <form id="typeRow">
+    <input id="typed" placeholder="也可以打字" autocomplete="off" enterkeyhint="send">
+    <button type="submit">送出</button>
+  </form>
+</footer>
+
+<section id="settings" aria-label="設定">
+  <h2>設定</h2>
+  <div class="hint">金鑰只存在這支手機的瀏覽器裡，不會上傳到別的地方。</div>
+
+  <h3>大腦（Claude）</h3>
+  <label for="claudeKey">Claude API 金鑰</label>
+  <input id="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+  <label for="model">模型</label>
+  <select id="model">
+    <option value="claude-haiku-5-5">Haiku 5.5（最快）</option>
+    <option value="claude-sonnet-5-5">Sonnet 5.5（較聰明）</option>
+  </select>
+
+  <h3>聲音（ElevenLabs）</h3>
+  <label for="elKey">ElevenLabs API 金鑰</label>
+  <input id="elKey" type="password" autocomplete="off">
+  <div class="row"><button class="btn" id="loadVoices" type="button">載入我的音色</button><button class="btn" id="testVoice" type="button">試聽</button></div>
+  <label for="voice">音色</label>
+  <select id="voice"><option value="">（未選，使用手機內建聲音）</option></select>
+  <label for="elModel">語音模型</label>
+  <select id="elModel"><option value="eleven_flash_v2_5">eleven_flash_v2_5（快、省點數）</option></select>
+  <div class="hint">沒填金鑰或沒選音色時，會用手機內建的聲音。</div>
+
+  <h3>個人化</h3>
+  <label for="userName">怎麼稱呼你</label>
+  <input id="userName">
+  <label for="places">常去地點（一行一個，格式：名稱=地址）</label>
+  <textarea id="places" placeholder="家=台中市○○區○○路1號&#10;隊上=○○消防分隊"></textarea>
+  <label for="memory">小c 記住的事（一行一件，可自行增刪）</label>
+  <textarea id="memory"></textarea>
+
+  <h3>YouTube 直接播放（選填）</h3>
+  <label for="ytKey">YouTube Data API 金鑰</label>
+  <input id="ytKey" type="password" autocomplete="off">
+  <div class="hint">有填：直接開啟最符合的那支影片。沒填：開啟 YouTube 搜尋結果，再點一下播放。</div>
+
+  <h3>行為</h3>
+  <label><input type="checkbox" id="autoListen" style="width:auto"> 小c 說完後自動繼續聽</label>
+  <label><input type="checkbox" id="autoJump" style="width:auto"> 自動跳到 YouTube／Google 地圖</label>
+
+  <div class="row">
+    <button class="btn primary" id="saveSettings" type="button">儲存</button>
+    <button class="btn" id="closeSettings" type="button">取消</button>
+    <button class="btn danger" id="clearHist" type="button">清除對話紀錄</button>
+  </div>
+  <div class="hint" id="setMsg"></div>
+</section>
+
+<audio id="player" playsinline></audio>
+
+<script>
+(function(){
+"use strict";
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k,d){ try{ const v = localStorage.getItem(k); return v==null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+const cfg = Object.assign({
+  claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
+  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true
+}, LS.get("xc_cfg", {}));
+let memory = LS.get("xc_mem", []);
+let history = LS.get("xc_hist", []);   // [{role, content}] 純文字，user 開頭、交替
+let state = "idle";
+let rec = null, silenceTimer = null, interimEl = null;
+let busy = false, unlocked = false, wakeLock = null;
+const chat = $("chat"), mic = $("mic"), statusEl = $("status"), player = $("player");
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+/* ---------- 畫面 ---------- */
+const LABEL = {idle:"待命", listening:"聆聽中", thinking:"思考中", speaking:"說話中"};
+const MICTXT = {idle:"點我說話", listening:"我在聽…", thinking:"想一下…", speaking:"點我打斷"};
+function setState(s){
+  state = s;
+  statusEl.textContent = LABEL[s]; statusEl.className = s==="idle" ? "" : s;
+  mic.textContent = MICTXT[s]; mic.className = s==="idle" ? "" : s;
+}
+function bubble(cls, text){
+  const d = document.createElement("div");
+  d.className = "b " + cls; d.textContent = text;
+  chat.appendChild(d); chat.scrollTop = chat.scrollHeight;
+  return d;
+}
+function sys(text){ return bubble("sys", text); }
+
+/* ---------- 聲音播放 ---------- */
+function silentWavUrl(){
+  const n = 800, buf = new ArrayBuffer(44+n), v = new DataView(buf);
+  const w = (o,s)=>{ for(let i=0;i<s.length;i++) v.setUint8(o+i, s.charCodeAt(i)); };
+  w(0,"RIFF"); v.setUint32(4,36+n,true); w(8,"WAVEfmt "); v.setUint32(16,16,true); v.setUint16(20,1,true);
+  v.setUint16(22,1,true); v.setUint32(24,8000,true); v.setUint32(28,8000,true); v.setUint16(32,1,true);
+  v.setUint16(34,8,true); w(36,"data"); v.setUint32(40,n,true);
+  for(let i=0;i<n;i++) v.setUint8(44+i,128);
+  return URL.createObjectURL(new Blob([buf],{type:"audio/wav"}));
+}
+function unlockAudio(){
+  if(unlocked) return; unlocked = true;
+  try{ player.src = silentWavUrl(); const p = player.play(); if(p && p.catch) p.catch(()=>{}); }catch(e){}
+  try{ if(window.speechSynthesis){ const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } }catch(e){}
+  requestWakeLock();
+}
+async function requestWakeLock(){
+  try{ if(navigator.wakeLock && !wakeLock){ wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", ()=>{ wakeLock = null; }); } }catch(e){}
+}
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible" && unlocked) requestWakeLock(); });
+
+let stopCurrent = null;
+function stopSpeaking(){
+  if(stopCurrent){ const f = stopCurrent; stopCurrent = null; f(); }
+}
+function playBlob(blob){
+  return new Promise(resolve=>{
+    const url = URL.createObjectURL(blob);
+    let done = false;
+    const fin = ()=>{ if(done) return; done = true; player.onended = player.onerror = null; try{ URL.revokeObjectURL(url); }catch(e){} stopCurrent = null; resolve(); };
+    stopCurrent = ()=>{ try{ player.pause(); }catch(e){} fin(); };
+    player.onended = fin; player.onerror = fin;
+    player.src = url;
+    const p = player.play(); if(p && p.catch) p.catch(fin);
+  });
+}
+function speakBuiltin(text){
+  return new Promise(resolve=>{
+    if(!window.speechSynthesis){ resolve(); return; }
+    let done = false;
+    const fin = ()=>{ if(done) return; done = true; clearTimeout(t); stopCurrent = null; resolve(); };
+    const t = setTimeout(fin, Math.min(60000, 4000 + text.length*400));
+    stopCurrent = ()=>{ try{ speechSynthesis.cancel(); }catch(e){} fin(); };
+    try{
+      const u = new SpeechSynthesisUtterance(text); u.lang = "zh-TW";
+      const vs = speechSynthesis.getVoices().filter(v => /zh[-_]TW/i.test(v.lang));
+      if(vs.length) u.voice = vs[0];
+      u.onend = fin; u.onerror = fin;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    }catch(e){ fin(); }
+  });
+}
+async function elevenTTS(text){
+  const r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(cfg.voiceId) + "?output_format=mp3_44100_128", {
+    method:"POST",
+    headers:{"content-type":"application/json","xi-api-key":cfg.elKey},
+    body: JSON.stringify({text, model_id: cfg.elModel})
+  });
+  if(!r.ok){
+    let m = ""; try{ const j = await r.json(); m = (j.detail && (j.detail.message || j.detail.status)) || ""; }catch(e){}
+    throw new Error("ElevenLabs " + r.status + (m ? "：" + m : ""));
+  }
+  return r.blob();
+}
+async function speak(text){
+  if(!text) return;
+  setState("speaking");
+  if(cfg.elKey && cfg.voiceId){
+    try{ const blob = await elevenTTS(text); if(state!=="speaking") return; await playBlob(blob); return; }
+    catch(e){ sys("語音服務出錯，先用內建聲音。" + e.message); }
+  }
+  if(state!=="speaking") return;
+  await speakBuiltin(text);
+}
+
+/* ---------- 聽 ---------- */
+function startListening(){
+  if(busy) return;
+  if(!SR){ sys("這個瀏覽器不支援語音辨識，請用 Safari 開啟，或直接打字。"); setState("idle"); return; }
+  stopSpeaking();
+  let text = "", got = false;
+  try{ rec = new SR(); }catch(e){ sys("無法啟動語音辨識。"); setState("idle"); return; }
+  rec.lang = "zh-TW"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  rec.onresult = e=>{
+    let t = "";
+    for(let i=0;i<e.results.length;i++) t += e.results[i][0].transcript;
+    text = t.trim(); got = true;
+    if(!interimEl) interimEl = bubble("me interim", text); else { interimEl.textContent = text; chat.scrollTop = chat.scrollHeight; }
+    clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(()=>{ try{ rec && rec.stop(); }catch(_){ } }, 1600);
+  };
+  rec.onerror = e=>{
+    if(e.error==="not-allowed" || e.error==="service-not-allowed") sys("麥克風或語音辨識沒有權限。請到 iPhone 設定 → Safari → 麥克風 允許，並開啟「聽寫」。");
+    else if(e.error!=="no-speech" && e.error!=="aborted") sys("語音辨識出錯：" + e.error);
+  };
+  rec.onend = ()=>{
+    clearTimeout(silenceTimer); rec = null;
+    if(interimEl){ interimEl.remove(); interimEl = null; }
+    if(state!=="listening") return;
+    if(got && text) handleUser(text); else setState("idle");
+  };
+  try{ rec.start(); setState("listening"); }
+  catch(e){ rec = null; setState("idle"); }
+}
+function stopListening(){ try{ rec && rec.stop(); }catch(e){} }
+
+/* ---------- 大腦 ---------- */
+const TOOLS = [
+  {name:"play_youtube", description:"在 YouTube 播放或搜尋影片、歌曲。使用者想聽歌、看影片時呼叫。", input_schema:{type:"object", properties:{query:{type:"string", description:"搜尋關鍵字，例如 歌名 歌手"}}, required:["query"]}},
+  {name:"navigate", description:"用 Google 地圖導航到某個地點。destination 可以是常去地點的名稱，或是地址、店名。", input_schema:{type:"object", properties:{destination:{type:"string"}}, required:["destination"]}},
+  {name:"remember", description:"把使用者說的重要事情長期記住（喜好、習慣、人事物、約定）。只記使用者親口說的事。", input_schema:{type:"object", properties:{fact:{type:"string"}}, required:["fact"]}}
+];
+function buildSystem(){
+  const now = new Date();
+  const when = now.toLocaleString("zh-TW", {dateStyle:"full", timeStyle:"short"});
+  const places = cfg.places.length ? cfg.places.map(p => "- " + p.name + (p.addr ? "：" + p.addr : "")).join("\n") : "（尚未設定）";
+  const mem = memory.length ? memory.map(m => "- " + m).join("\n") : "（目前沒有）";
+  return [
+    "你是「小c」，" + cfg.userName + " 的語音副駕，透過語音跟他聊天、幫他處理事情。他常常是在開車時跟你說話。",
+    "說話方式：台灣口語的繁體中文，自然、像朋友，稱呼他「" + cfg.userName + "」。每次回答一到三句，除非他要你講詳細。",
+    "你的回答會被唸出來，所以不要用條列、符號、表情符號、網址或 Markdown，數字和英文用好唸的方式講。",
+    "他在開車，不要叫他看螢幕或打字。聽不清楚就請他再說一次。",
+    "工具：想聽歌或看影片用 play_youtube；要去某個地方用 navigate；他說了值得長期記住的事用 remember。呼叫工具後用一句話口頭回報，例如「好，幫你放」。",
+    "現在時間：" + when,
+    "常去地點：\n" + places,
+    "你記得關於他的事：\n" + mem
+  ].join("\n\n");
+}
+async function callClaude(messages){
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method:"POST",
+    headers:{"content-type":"application/json","x-api-key":cfg.claudeKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+    body: JSON.stringify({model:cfg.model, max_tokens:600, system:buildSystem(), tools:TOOLS, messages})
+  });
+  if(!r.ok){
+    let m = ""; try{ const j = await r.json(); m = (j.error && j.error.message) || ""; }catch(e){}
+    throw new Error("Claude " + r.status + (m ? "：" + m : ""));
+  }
+  return r.json();
+}
+async function ytTopVideo(q){
+  const r = await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=" + encodeURIComponent(q) + "&key=" + encodeURIComponent(cfg.ytKey));
+  if(!r.ok) throw new Error("YouTube " + r.status);
+  const j = await r.json(); const it = j.items && j.items[0];
+  if(!it || !it.id || !it.id.videoId) return null;
+  return {id: it.id.videoId, title: (it.snippet && it.snippet.title) || q};
+}
+async function runTool(name, input, turn){
+  input = input || {};
+  if(name==="remember"){
+    const f = String(input.fact || "").trim();
+    if(f && memory.indexOf(f) < 0){ memory.push(f); if(memory.length > 80) memory = memory.slice(-80); LS.set("xc_mem", memory); }
+    return "已記住";
+  }
+  if(name==="play_youtube"){
+    const q = String(input.query || "").trim();
+    if(!q) return "缺少關鍵字";
+    let act = {type:"yt", label:"YouTube：" + q,
+      app:"youtube://www.youtube.com/results?search_query=" + encodeURIComponent(q),
+      web:"https://www.youtube.com/results?search_query=" + encodeURIComponent(q)};
+    let msg = "已準備開啟 YouTube 搜尋結果，使用者需要再點一下影片";
+    if(cfg.ytKey){
+      try{ const v = await ytTopVideo(q); if(v){ act = {type:"yt", label:"播放：" + v.title, app:"youtube://www.youtube.com/watch?v=" + v.id, web:"https://www.youtube.com/watch?v=" + v.id}; msg = "已準備播放：" + v.title; } }
+      catch(e){}
+    }
+    turn.action = act; return msg;
+  }
+  if(name==="navigate"){
+    const d = String(input.destination || "").trim();
+    if(!d) return "缺少目的地";
+    const hit = cfg.places.find(p => p.name && (p.name===d || d.indexOf(p.name)>=0 || p.name.indexOf(d)>=0));
+    if(hit && !hit.addr) return "常去地點「" + hit.name + "」還沒填地址，請使用者到設定裡補上";
+    const dest = hit ? hit.addr : d;
+    turn.action = {type:"nav", label:"導航到：" + (hit ? hit.name : d),
+      app:"comgooglemaps://?daddr=" + encodeURIComponent(dest) + "&directionsmode=driving",
+      web:"https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(dest) + "&travelmode=driving&dir_action=navigate"};
+    return "已準備導航到 " + (hit ? hit.name : d);
+  }
+  return "未知的工具";
+}
+function launch(act){
+  const c = document.createElement("div"); c.className = "card";
+  const a = document.createElement("a"); a.href = act.web; a.target = "_blank"; a.rel = "noopener"; a.textContent = act.label;
+  const s = document.createElement("small"); s.textContent = "沒有自動跳過去的話，點上面這個按鈕。回來後點麥克風繼續聊。";
+  c.appendChild(a); c.appendChild(s); chat.appendChild(c); chat.scrollTop = chat.scrollHeight;
+  if(cfg.autoJump){ try{ window.location.href = act.app; }catch(e){} }
+}
+function saveHistory(userText, aiText){
+  history.push({role:"user", content:userText}, {role:"assistant", content:aiText || "（沒有回應）"});
+  if(history.length > 40) history = history.slice(-40);
+  LS.set("xc_hist", history);
+}
+async function handleUser(text){
+  if(busy) return;
+  if(!cfg.claudeKey){ sys("還沒填 Claude 金鑰，請先到設定填寫。"); openSettings(); setState("idle"); return; }
+  busy = true; setState("thinking");
+  bubble("me", text);
+  const turn = {action:null};
+  const messages = history.concat([{role:"user", content:text}]);
+  let reply = "";
+  try{
+    for(let i=0;i<4;i++){
+      const res = await callClaude(messages);
+      const blocks = res.content || [];
+      const t = blocks.filter(b => b.type==="text").map(b => b.text).join("").trim();
+      if(t) reply = reply ? reply + " " + t : t;
+      const uses = blocks.filter(b => b.type==="tool_use");
+      if(res.stop_reason!=="tool_use" || !uses.length) break;
+      const results = [];
+      for(const u of uses) results.push({type:"tool_result", tool_use_id:u.id, content: await runTool(u.name, u.input, turn)});
+      messages.push({role:"assistant", content:blocks}, {role:"user", content:results});
+    }
+  }catch(e){
+    busy = false; setState("idle");
+    sys("連線出錯：" + e.message);
+    return;
+  }
+  if(!reply) reply = turn.action ? "好，幫你處理。" : "抱歉，我剛剛沒接上，再說一次好嗎？";
+  bubble("ai", reply);
+  saveHistory(text, reply + (turn.action ? "（已執行：" + turn.action.label + "）" : ""));
+  await speak(reply);
+  busy = false;
+  if(state!=="speaking"){ return; }           // 被打斷，已由打斷流程接手
+  setState("idle");
+  if(turn.action){ launch(turn.action); return; }
+  if(cfg.autoListen && SR && document.visibilityState==="visible") startListening();
+}
+
+/* ---------- 操作 ---------- */
+mic.addEventListener("click", ()=>{
+  unlockAudio();
+  if(state==="idle") startListening();
+  else if(state==="listening") stopListening();
+  else if(state==="speaking"){ setState("idle"); stopSpeaking(); busy = false; startListening(); }
+});
+$("typeRow").addEventListener("submit", e=>{
+  e.preventDefault(); unlockAudio();
+  const v = $("typed").value.trim(); if(!v || busy) return;
+  $("typed").value = ""; $("typed").blur();
+  if(state==="listening"){ setState("idle"); try{ rec && rec.abort(); }catch(_){ } }
+  handleUser(v);
+});
+
+/* ---------- 設定 ---------- */
+function fillSelect(sel, items, current, emptyLabel){
+  sel.textContent = "";
+  if(emptyLabel!=null){ const o = document.createElement("option"); o.value = ""; o.textContent = emptyLabel; sel.appendChild(o); }
+  let found = false;
+  for(const it of items){ const o = document.createElement("option"); o.value = it.value; o.textContent = it.label; if(it.value===current){ o.selected = true; found = true; } sel.appendChild(o); }
+  if(current && !found){ const o = document.createElement("option"); o.value = current; o.textContent = current; o.selected = true; sel.appendChild(o); }
+}
+function openSettings(){
+  $("claudeKey").value = cfg.claudeKey; $("model").value = cfg.model;
+  $("elKey").value = cfg.elKey; $("userName").value = cfg.userName; $("ytKey").value = cfg.ytKey;
+  fillSelect($("voice"), cfg.voiceId ? [{value:cfg.voiceId, label:cfg.voiceName || cfg.voiceId}] : [], cfg.voiceId, "（未選，使用手機內建聲音）");
+  fillSelect($("elModel"), [{value:"eleven_flash_v2_5", label:"eleven_flash_v2_5（快、省點數）"}], cfg.elModel, null);
+  $("places").value = cfg.places.map(p => p.name + "=" + p.addr).join("\n");
+  $("memory").value = memory.join("\n");
+  $("autoListen").checked = !!cfg.autoListen; $("autoJump").checked = !!cfg.autoJump;
+  $("setMsg").textContent = "";
+  $("settings").classList.add("open");
+}
+function readSettings(){
+  cfg.claudeKey = $("claudeKey").value.trim(); cfg.model = $("model").value;
+  cfg.elKey = $("elKey").value.trim(); cfg.elModel = $("elModel").value || "eleven_flash_v2_5";
+  const vs = $("voice"); cfg.voiceId = vs.value; cfg.voiceName = vs.value ? vs.options[vs.selectedIndex].textContent : "";
+  cfg.userName = $("userName").value.trim() || "豆甫"; cfg.ytKey = $("ytKey").value.trim();
+  cfg.places = $("places").value.split("\n").map(l=>{ const i = l.indexOf("="); return i<0 ? {name:l.trim(), addr:""} : {name:l.slice(0,i).trim(), addr:l.slice(i+1).trim()}; }).filter(p => p.name);
+  memory = $("memory").value.split("\n").map(s => s.trim()).filter(Boolean);
+  cfg.autoListen = $("autoListen").checked; cfg.autoJump = $("autoJump").checked;
+}
+$("openSettings").addEventListener("click", openSettings);
+$("closeSettings").addEventListener("click", ()=> $("settings").classList.remove("open"));
+$("saveSettings").addEventListener("click", ()=>{
+  readSettings(); LS.set("xc_cfg", cfg); LS.set("xc_mem", memory);
+  $("settings").classList.remove("open"); sys("設定已儲存。");
+});
+$("clearHist").addEventListener("click", ()=>{
+  history = []; LS.set("xc_hist", history); chat.textContent = "";
+  $("settings").classList.remove("open"); sys("對話紀錄已清除（記住的事還在）。");
+});
+$("loadVoices").addEventListener("click", async ()=>{
+  const key = $("elKey").value.trim(), msg = $("setMsg");
+  if(!key){ msg.textContent = "請先貼上 ElevenLabs 金鑰。"; return; }
+  msg.textContent = "載入中…";
+  try{
+    const [rv, rm] = await Promise.all([
+      fetch("https://api.elevenlabs.io/v1/voices", {headers:{"xi-api-key":key}}),
+      fetch("https://api.elevenlabs.io/v1/models", {headers:{"xi-api-key":key}}).catch(()=>null)
+    ]);
+    if(!rv.ok) throw new Error("音色讀取失敗（" + rv.status + "），請確認金鑰權限有開「音色：讀取」。");
+    const jv = await rv.json();
+    const voices = (jv.voices || []).map(v => ({value:v.voice_id, label:v.name}));
+    fillSelect($("voice"), voices, $("voice").value || cfg.voiceId, "（未選，使用手機內建聲音）");
+    if(rm && rm.ok){
+      const jm = await rm.json();
+      const models = (Array.isArray(jm) ? jm : []).filter(m => m.can_do_text_to_speech!==false).map(m => ({value:m.model_id, label:m.name ? m.name + "（" + m.model_id + "）" : m.model_id}));
+      if(models.length) fillSelect($("elModel"), models, $("elModel").value || cfg.elModel, null);
+    }
+    msg.textContent = "找到 " + voices.length + " 個音色，選好後按「儲存」。";
+  }catch(e){ msg.textContent = e.message; }
+});
+$("testVoice").addEventListener("click", async ()=>{
+  unlockAudio(); readSettings();
+  const msg = $("setMsg"); msg.textContent = "試聽中…";
+  const line = cfg.userName + "，我是小c，聽得到嗎？";
+  try{
+    if(cfg.elKey && cfg.voiceId){ await playBlob(await elevenTTS(line)); msg.textContent = "這是 ElevenLabs 的聲音。"; }
+    else { await speakBuiltin(line); msg.textContent = "這是手機內建的聲音（尚未選 ElevenLabs 音色）。"; }
+  }catch(e){ msg.textContent = e.message; }
+});
+
+/* ---------- 開場 ---------- */
+history.slice(-8).forEach(m => bubble(m.role==="user" ? "me" : "ai", m.content));
+if(!cfg.claudeKey) sys("第一次使用：點右上角 ⚙ 填入金鑰，然後點下面的大按鈕開始說話。");
+else sys("點下面的大按鈕開始說話。");
+if(!SR) sys("這個瀏覽器不支援語音辨識，iPhone 請用 Safari 開啟。");
+setState("idle");
+window.__xc = {cfg, handleUser, get state(){ return state; }};
+})();
+</script>
+</body>
+</html>
