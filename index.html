@@ -117,6 +117,14 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);display:flex;flex
   </select>
   <label><input type="checkbox" id="autoListen" style="width:auto"> 小c 說完後自動繼續聽</label>
   <label><input type="checkbox" id="autoJump" style="width:auto"> 自動跳到 YouTube／Google 地圖</label>
+  <label><input type="checkbox" id="navReturn" style="width:auto"> 導航開始後自動跳回 Safari（需先建立捷徑）</label>
+  <label for="navShortcut">捷徑名稱</label>
+  <input id="navShortcut">
+  <div class="hint">網頁沒辦法自己跳回前景，所以交給「捷徑」做：它會開啟導航、等幾秒、再切回 Safari。捷徑名稱要跟這裡填的一模一樣。</div>
+  <label><input type="checkbox" id="resumeOnReturn" style="width:auto"> 跳回來後自動繼續聽</label>
+
+  <h3>麥克風權限</h3>
+  <div class="hint">「永遠允許」要在 iPhone 裡設定，網頁本身改不了：Safari 網址列左邊的圖示 → 網站設定 → 麥克風 → 選「允許」。或到 iPhone 的 設定 → App → Safari → 麥克風 → 允許。</div>
 
   <div class="row">
     <button class="btn primary" id="saveSettings" type="button">儲存</button>
@@ -140,7 +148,7 @@ const LS = {
 const DEFAULT_STYLE = "像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。";
 const cfg = Object.assign({
   claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
-  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, style:DEFAULT_STYLE, tags:false, listenMode:"auto"
+  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true
 }, LS.get("xc_cfg", {}));
 let memory = LS.get("xc_mem", []);
 let history = LS.get("xc_hist", []);   // [{role, content}] 純文字，user 開頭、交替
@@ -202,7 +210,7 @@ function playBlob(blob){
     stopCurrent = ()=>{ try{ player.pause(); }catch(e){} fin(); };
     player.onended = fin; player.onerror = fin;
     player.src = url;
-    try{ player.defaultPlaybackRate = cfg.speed; player.playbackRate = cfg.speed; }catch(e){}
+    try{ player.defaultPlaybackRate = stretch; player.playbackRate = stretch; }catch(e){}
     const p = player.play(); if(p && p.catch) p.catch(fin);
   });
 }
@@ -222,16 +230,20 @@ function speakBuiltin(text){
     }catch(e){ fin(); }
   });
 }
-async function elevenTTS(text){
+let noApiSpeed = false, stretch = 1;
+async function elevenTTS(text, plain){
+  plain = plain || noApiSpeed;
   const r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(cfg.voiceId) + "?output_format=mp3_44100_128", {
     method:"POST",
     headers:{"content-type":"application/json","xi-api-key":cfg.elKey},
-    body: JSON.stringify({text, model_id: cfg.elModel})
+    body: JSON.stringify(Object.assign({text, model_id: cfg.elModel, language_code: "zh"}, plain ? {} : {voice_settings:{speed: cfg.speed}}))
   });
   if(!r.ok){
+    if(!plain && (r.status===400 || r.status===422)){ noApiSpeed = true; return elevenTTS(text, true); }
     let m = ""; try{ const j = await r.json(); m = (j.detail && (j.detail.message || j.detail.status)) || ""; }catch(e){}
     throw new Error("ElevenLabs " + r.status + (m ? "：" + m : ""));
   }
+  stretch = plain ? cfg.speed : 1;
   return r.blob();
 }
 async function speak(text){
@@ -368,8 +380,13 @@ async function startRecListening(){
   try{ mr.start(); }catch(e){ finish(false); sys("錄音啟動失敗。"); }
 }
 function listen(){ if(useRecorder()) startRecListening(); else startListening(); }
+let leftForAction = false;
 document.addEventListener("visibilitychange", ()=>{
-  if(document.visibilityState!=="visible"){ if(recCtl) recCtl.cancel(); releaseMic(); }
+  if(document.visibilityState!=="visible"){ if(recCtl) recCtl.cancel(); releaseMic(); return; }
+  if(leftForAction && cfg.resumeOnReturn && unlocked){
+    leftForAction = false;
+    setTimeout(()=>{ if(document.visibilityState==="visible" && state==="idle" && !busy){ primeAudioContext(); listen(); } }, 700);
+  }
 });
 
 /* ---------- 大腦 ---------- */
@@ -449,7 +466,7 @@ async function runTool(name, input, turn){
     const hit = cfg.places.find(p => p.name && (p.name===d || d.indexOf(p.name)>=0 || p.name.indexOf(d)>=0));
     if(hit && !hit.addr) return "常去地點「" + hit.name + "」還沒填地址，請使用者到設定裡補上";
     const dest = hit ? hit.addr : d;
-    turn.action = {type:"nav", label:"導航到：" + (hit ? hit.name : d),
+    turn.action = {type:"nav", dest:dest, label:"導航到：" + (hit ? hit.name : d),
       app:"comgooglemaps://?daddr=" + encodeURIComponent(dest) + "&directionsmode=driving",
       web:"https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(dest) + "&travelmode=driving&dir_action=navigate"};
     return "已準備導航到 " + (hit ? hit.name : d);
@@ -461,7 +478,10 @@ function launch(act){
   const a = document.createElement("a"); a.href = act.web; a.target = "_blank"; a.rel = "noopener"; a.textContent = act.label;
   const s = document.createElement("small"); s.textContent = "沒有自動跳過去的話，點上面這個按鈕。回來後點麥克風繼續聊。";
   c.appendChild(a); c.appendChild(s); chat.appendChild(c); chat.scrollTop = chat.scrollHeight;
-  if(cfg.autoJump){ try{ window.location.href = act.app; }catch(e){} }
+  let jump = act.app;
+  if(act.type==="nav" && cfg.navReturn && cfg.navShortcut) jump = "shortcuts://run-shortcut?name=" + encodeURIComponent(cfg.navShortcut) + "&input=text&text=" + encodeURIComponent(act.dest);
+  window.__xc.lastJump = jump; leftForAction = true;
+  if(cfg.autoJump){ try{ window.location.href = jump; }catch(e){} }
 }
 function saveHistory(userText, aiText){
   history.push({role:"user", content:userText}, {role:"assistant", content:aiText || "（沒有回應）"});
@@ -539,6 +559,7 @@ function openSettings(){
   $("autoListen").checked = !!cfg.autoListen; $("autoJump").checked = !!cfg.autoJump;
   $("speed").value = cfg.speed; $("speedVal").textContent = Number(cfg.speed).toFixed(2);
   $("style").value = cfg.style || DEFAULT_STYLE; $("tags").checked = !!cfg.tags; $("listenMode").value = cfg.listenMode || "auto";
+  $("navReturn").checked = !!cfg.navReturn; $("navShortcut").value = cfg.navShortcut || "導航並回來"; $("resumeOnReturn").checked = !!cfg.resumeOnReturn;
   $("setMsg").textContent = "";
   $("settings").classList.add("open");
 }
@@ -552,6 +573,7 @@ function readSettings(){
   cfg.autoListen = $("autoListen").checked; cfg.autoJump = $("autoJump").checked;
   const sp = parseFloat($("speed").value); cfg.speed = isFinite(sp) ? Math.min(1.2, Math.max(0.7, sp)) : 0.9;
   cfg.style = $("style").value.trim() || DEFAULT_STYLE; cfg.tags = $("tags").checked; cfg.listenMode = $("listenMode").value || "auto";
+  cfg.navReturn = $("navReturn").checked; cfg.navShortcut = $("navShortcut").value.trim() || "導航並回來"; cfg.resumeOnReturn = $("resumeOnReturn").checked;
 }
 $("speed").addEventListener("input", ()=>{ $("speedVal").textContent = Number($("speed").value).toFixed(2); });
 $("openSettings").addEventListener("click", openSettings);
