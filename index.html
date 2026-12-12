@@ -196,7 +196,7 @@ details.sec[open] > summary::after{transform:rotate(-135deg)}
     <details class="sec">
       <summary><span class="t"><b>音樂與導航</b><span>常去地點、開啟 App、跳回 Safari</span></span></summary>
       <div class="sec-in">
-        <div class="f"><label for="places">常去地點</label><textarea id="places" placeholder="家=台中市○○區○○路1號&#10;隊上=○○消防分隊"></textarea><div class="hint">一行一個，格式：名稱=地址。</div></div>
+        <div class="f"><label for="places">常去地點</label><textarea id="places" placeholder="家=○○市○○區○○路1號&#10;公司=○○路100號"></textarea><div class="hint">一行一個，格式：名稱=地址。</div></div>
         <div class="f"><label for="musicApp">說「放歌」時預設用</label><select id="musicApp"><option value="youtube">YouTube</option><option value="spotify">Spotify</option></select></div>
         <label class="sw"><span class="tx">自動跳到 YouTube、Spotify、Google 地圖</span><input type="checkbox" id="autoJump"></label>
         <label class="sw"><span class="tx">導航開始後跳回 Safari<small>需先建立捷徑，名稱填在下面。</small></span><input type="checkbox" id="navReturn"></label>
@@ -228,7 +228,7 @@ const DEFAULT_STYLE = "像跟他很親近的另一半在講話，溫柔、有耐
 const OLD_STYLES = ["像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。"];
 const cfg = Object.assign({
   claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
-  ytKey:"", userName:"豆甫", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.65, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, fontSize:"m", theme:"plum", sfx:true, haptic:true, ytReturn:false, ytShortcut:"播歌並回來", ytQuiet:true, spId:"", spSecret:"", musicApp:"youtube", standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
+  ytKey:"", userName:"", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.65, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, fontSize:"m", theme:"plum", sfx:true, haptic:true, ytReturn:false, ytShortcut:"播歌並回來", ytQuiet:true, spId:"", spSecret:"", musicApp:"youtube", standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
 }, LS.get("xc_cfg", {}));
 if(OLD_STYLES.indexOf(cfg.style) >= 0){ cfg.style = DEFAULT_STYLE; LS.set("xc_cfg", cfg); }   // 沒自己改過的人，換成新的預設語氣
 let memory = LS.get("xc_mem", []);
@@ -603,8 +603,8 @@ function buildSystem(){
   const places = cfg.places.length ? cfg.places.map(p => "- " + p.name + (p.addr ? "：" + p.addr : "")).join("\n") : "（尚未設定）";
   const mem = memory.length ? memory.map(m => "- " + m).join("\n") : "（目前沒有）";
   return [
-    "你是「小c」，" + cfg.userName + " 的語音副駕，透過語音跟他聊天、幫他處理事情。他常常是在開車時跟你說話。",
-    "說話方式：台灣口語的繁體中文，稱呼他「" + cfg.userName + "」。每次回答一到三句，除非他要你講詳細。",
+    "你是「小c」，" + (cfg.userName ? cfg.userName + " 的" : "使用者的") + "語音副駕，透過語音跟他聊天、幫他處理事情。他常常是在開車時跟你說話。",
+    "說話方式：台灣口語的繁體中文" + (cfg.userName ? "，稱呼他「" + cfg.userName + "」" : "，還不知道他的名字，不要亂取稱呼") + "。每次回答一到三句，除非他要你講詳細。",
     "語氣與個性：" + (cfg.style || DEFAULT_STYLE),
     "講話節奏要像真人在聊天：先用很短的反應接話（例如「欸」「喔對」「嗯…」「蛤」），再講重點。句子切短，用逗號和句號製造停頓，想一下的地方用「…」。不要書面語，不要一口氣講一長串，不要每句都叫他名字，也不要每次都用問句結尾。",
     "語氣詞（啦、欸、喔、嘛、耶、齁）要省著用：一則回答最多用一個，很多時候完全不用；不要連續兩則都用同一個，「啦」尤其少用。句尾用平穩的句號收，不要拖長音。",
@@ -828,7 +828,7 @@ function readSettings(){
   cfg.claudeKey = $("claudeKey").value.trim(); cfg.model = $("model").value;
   cfg.elKey = $("elKey").value.trim(); cfg.elModel = $("elModel").value || "eleven_flash_v2_5";
   const vs = $("voice"); cfg.voiceId = vs.value; cfg.voiceName = vs.value ? vs.options[vs.selectedIndex].textContent : "";
-  cfg.userName = $("userName").value.trim() || "豆甫"; cfg.ytKey = $("ytKey").value.trim();
+  cfg.userName = $("userName").value.trim(); cfg.ytKey = $("ytKey").value.trim();
   cfg.places = $("places").value.split("\n").map(l=>{ const i = l.indexOf("="); return i<0 ? {name:l.trim(), addr:""} : {name:l.slice(0,i).trim(), addr:l.slice(i+1).trim()}; }).filter(p => p.name);
   memory = $("memory").value.split("\n").map(s => s.trim()).filter(Boolean);
   cfg.fontSize = $("fontSize").value || "m"; cfg.theme = $("theme").value || "plum";
@@ -894,7 +894,7 @@ $("loadVoices").addEventListener("click", async ()=>{
 $("testVoice").addEventListener("click", async ()=>{
   unlockAudio(); readSettings();
   const msg = $("setMsg"); msg.textContent = "試聽中…";
-  const line = cfg.userName + "，欸你終於上車了喔，今天想去哪？";
+  const line = (cfg.userName ? cfg.userName + "，" : "") + "欸你終於上車了喔，今天想去哪？";
   try{
     if(cfg.elKey && cfg.voiceId){ await playBlob(await elevenTTS(line)); msg.textContent = "這是 ElevenLabs 的聲音。"; }
     else { await speakBuiltin(line); msg.textContent = "這是手機內建的聲音（尚未選 ElevenLabs 音色）。"; }
@@ -904,7 +904,7 @@ $("testVoice").addEventListener("click", async ()=>{
 /* ---------- 開場 ---------- */
 applyLook();
 history.slice(-8).forEach(m => bubble(m.role==="user" ? "me" : "ai", m.content));
-if(!cfg.claudeKey) sys("第一次使用：點右上角的設定填入金鑰，再點下面的圓鈕開始說話。");
+if(!cfg.claudeKey) sys("第一次使用：點右上角的設定，在「金鑰」填入你自己的 Claude 和 ElevenLabs 金鑰，在「她的個性」填你的稱呼，再點下面的圓鈕開始說話。");
 else sys("點下面的圓鈕開始說話。");
 if(!SR && !useRecorder()) sys("這個瀏覽器不支援語音辨識，iPhone 請用 Safari 開啟。");
 setState("idle");
