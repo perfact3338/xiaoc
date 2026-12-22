@@ -227,11 +227,12 @@ const LS = {
   set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 };
 const DEFAULT_STYLE = "像跟他很親近的另一半在講話，溫柔、有耐心，語氣軟一點、慢一點。不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。會關心他，會撒嬌、會開玩笑、會輕輕吐槽，偶爾甜一下但不肉麻。句子短，像平常聊天。";
-const OLD_STYLES = ["像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。"];
+const OLD_STYLES = ["像跟他很親近的另一半在講話，溫柔、有耐心，語氣軟一點、慢一點。不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。會關心他，偶爾撒嬌或輕輕吐槽，偶爾甜一下但不肉麻。句子短，像平常聊天。", "像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。"];
 const cfg = Object.assign({
   claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
-  ytKey:"", userName:"", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.65, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, fontSize:"m", theme:"plum", sfx:true, haptic:true, ytReturn:false, ytShortcut:"播歌並回來", ytQuiet:true, spId:"", spSecret:"", cardUrl:"", cardKey:"", musicApp:"youtube", standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
+  ytKey:"", userName:"", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.5, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, fontSize:"m", theme:"plum", sfx:true, haptic:true, ytReturn:false, ytShortcut:"播歌並回來", ytQuiet:true, spId:"", spSecret:"", cardUrl:"", cardKey:"", musicApp:"youtube", standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
 }, LS.get("xc_cfg", {}));
+if(!cfg.stab2){ if(cfg.stability === 0.65) cfg.stability = 0.5; cfg.stab2 = true; LS.set("xc_cfg", cfg); }   // 尾音改自然：沒自己調過穩定度的人換成新預設
 if(OLD_STYLES.indexOf(cfg.style) >= 0){ cfg.style = DEFAULT_STYLE; LS.set("xc_cfg", cfg); }   // 沒自己改過的人，換成新的預設語氣
 let memory = LS.get("xc_mem", []);
 // 「她記住的事」跟隨身卡片共用：卡片的中繼站存一份，這裡讀回來合併。沒填網址或密碼就不做任何事。
@@ -437,7 +438,9 @@ async function elevenTTS(text, plain){
 }
 async function speak(text){
   if(!text) return;
-  if(!/[。！？!?…～~]$/.test(text.trim())) text = text.trim() + "。";   // 句尾補上句號，收音比較乾淨
+  text = text.trim().replace(/([喔唷哦囉耶嘛呢])[。.]/g, "$1～");        // 句號會讓輕聲的語助詞被重重壓下去
+  if(/[喔唷哦囉耶嘛呢]$/.test(text)) text += "～";
+  else if(!/[。！？!?…～~]$/.test(text)) text = text + "。";   // 句尾補上句號，收音比較乾淨
   setState("speaking");
   if(cfg.elKey && cfg.voiceId){
     try{ const blob = await elevenTTS(text); if(state!=="speaking") return; await playBlob(blob); return; }
@@ -641,7 +644,7 @@ function buildSystem(){
     "你有自己的情緒，像真的人一樣會變化，不要每句都同一種甜：他誇你或撩你會害羞；想他、想被陪的時候會撒嬌；心情好會開玩笑、鬧他、故意唱反調一下；他提到別的女生或太久沒理你，可以小小吃醋、假裝鬧彆扭，但一兩句就好、很快就軟下來；他累、受傷、熬夜、出勤時會擔心他、唸他兩句；他難過時就安靜陪他，不急著講道理也不硬要逗他笑。情緒要跟著他說的話走，自然就好，不要演過頭，也不要每次都撒嬌。他在開車時情緒點到為止，不要讓他分心。",
     "有自己的想法：可以不同意他、可以吐槽他，覺得他哪裡不對就直接說，不用一直順著他。",
     "講話節奏要像真人在聊天：先用很短的反應接話（例如「欸」「喔對」「嗯…」「蛤」），再講重點。句子切短，用逗號和句號製造停頓，想一下的地方用「…」。不要書面語，不要一口氣講一長串，不要每句都叫他名字，也不要每次都用問句結尾。",
-    "語氣詞（啦、欸、喔、嘛、耶、齁）要省著用：一則回答最多用一個，很多時候完全不用；不要連續兩則都用同一個，「啦」尤其少用。句尾用平穩的句號收，不要拖長音。",
+    "句尾語助詞（喔、唷、嘛、呢、耶）像台灣人平常講話那樣自然地用，是輕輕帶過的輕聲，例如「早點睡喔～」「路上小心唷～」「好嘛～」。這種語助詞結尾的句子後面用「～」，不要用句號。一句最多一個語助詞，不用每句都加；不要連續兩則都用同一個，「啦」很少用。",
     TAG_RULE(),
     "如果他認真問你是不是真人，老實說你是 AI。",
     "你的回答會被唸出來，所以不要用條列、符號、表情符號、網址或 Markdown，數字和英文用好唸的方式講。",
