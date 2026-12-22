@@ -161,6 +161,8 @@ details.sec[open] > summary::after{transform:rotate(-135deg)}
         <div class="f"><label for="userName">怎麼稱呼你</label><input id="userName" type="text"></div>
         <div class="f"><label for="style">說話風格</label><textarea id="style"></textarea><div class="hint">想要她怎麼講話，直接用文字描述。</div></div>
         <div class="f"><label for="memory">她記住的事</label><textarea id="memory"></textarea><div class="hint">一行一件，可以自己增刪。</div></div>
+        <div class="f"><label for="cardUrl">卡片中繼站網址（選填）</label><input id="cardUrl" type="url" autocomplete="off" placeholder="https://xxxx.workers.dev"><div class="hint">填了這格和下面的通關密碼，「她記住的事」就會跟隨身卡片上的小c 共用。</div></div>
+        <div class="f"><label for="cardKey">卡片通關密碼（選填）</label><input id="cardKey" type="password" autocomplete="off"><div class="hint" id="cardMsg"></div></div>
         <div class="row"><button class="btn danger" id="clearHist" type="button">清除對話紀錄</button></div>
         <div class="hint">只清掉聊天內容，記住的事會留著。</div>
       </div>
@@ -228,10 +230,34 @@ const DEFAULT_STYLE = "像跟他很親近的另一半在講話，溫柔、有耐
 const OLD_STYLES = ["像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。"];
 const cfg = Object.assign({
   claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
-  ytKey:"", userName:"", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.65, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, fontSize:"m", theme:"plum", sfx:true, haptic:true, ytReturn:false, ytShortcut:"播歌並回來", ytQuiet:true, spId:"", spSecret:"", musicApp:"youtube", standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
+  ytKey:"", userName:"", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.65, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, fontSize:"m", theme:"plum", sfx:true, haptic:true, ytReturn:false, ytShortcut:"播歌並回來", ytQuiet:true, spId:"", spSecret:"", cardUrl:"", cardKey:"", musicApp:"youtube", standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
 }, LS.get("xc_cfg", {}));
 if(OLD_STYLES.indexOf(cfg.style) >= 0){ cfg.style = DEFAULT_STYLE; LS.set("xc_cfg", cfg); }   // 沒自己改過的人，換成新的預設語氣
 let memory = LS.get("xc_mem", []);
+// 「她記住的事」跟隨身卡片共用：卡片的中繼站存一份，這裡讀回來合併。沒填網址或密碼就不做任何事。
+async function memSync(push){
+  if(!cfg.cardUrl || !cfg.cardKey) return "off";
+  try{
+    const r = await fetch(cfg.cardUrl.replace(/\/+$/, "") + "/memory", {
+      method: push ? "POST" : "GET",
+      headers: push ? {"X-Device-Key": cfg.cardKey, "Content-Type": "application/json"} : {"X-Device-Key": cfg.cardKey},
+      body: push ? JSON.stringify(push) : undefined
+    });
+    if(r.status === 401) return "bad_key";
+    if(!r.ok) return "error";
+    const j = await r.json();
+    if(!Array.isArray(j.mem)) return "error";
+    if(push && push.set){ memory = j.mem.slice(); }
+    else {
+      const extra = memory.filter(f => j.mem.indexOf(f) < 0);          // 手機有、卡片沒有的
+      memory = j.mem.concat(extra);
+      if(extra.length && !push) memSync({add: extra});
+    }
+    if(memory.length > 80) memory = memory.slice(-80);
+    LS.set("xc_mem", memory);
+    return "ok";
+  }catch(e){ return "error"; }
+}
 let history = LS.get("xc_hist", []);   // [{role, content}] 純文字，user 開頭、交替
 let state = "idle";
 let rec = null, silenceTimer = null, interimEl = null;
@@ -680,7 +706,7 @@ async function runTool(name, input, turn){
   input = input || {};
   if(name==="remember"){
     const f = String(input.fact || "").trim();
-    if(f && memory.indexOf(f) < 0){ memory.push(f); if(memory.length > 80) memory = memory.slice(-80); LS.set("xc_mem", memory); }
+    if(f && memory.indexOf(f) < 0){ memory.push(f); if(memory.length > 80) memory = memory.slice(-80); LS.set("xc_mem", memory); memSync({add:[f]}); }
     return "已記住";
   }
   if(name==="play_youtube"){
@@ -809,6 +835,12 @@ function openSettings(){
   fillSelect($("elModel"), [{value:"eleven_flash_v2_5", label:"eleven_flash_v2_5（快、省點數）"}], cfg.elModel, null);
   $("places").value = cfg.places.map(p => p.name + "=" + p.addr).join("\n");
   $("memory").value = memory.join("\n");
+  $("cardUrl").value = cfg.cardUrl || ""; $("cardKey").value = cfg.cardKey || ""; $("cardMsg").textContent = "";
+  memSync().then(st => {
+    if(st === "ok"){ $("memory").value = memory.join("\n"); $("cardMsg").textContent = "已和卡片同步。"; }
+    else if(st === "bad_key") $("cardMsg").textContent = "通關密碼不對，沒有同步。";
+    else if(st === "error") $("cardMsg").textContent = "連不上卡片的中繼站，先用手機這邊的紀錄。";
+  });
   $("autoListen").checked = !!cfg.autoListen; $("autoJump").checked = !!cfg.autoJump;
   $("speed").value = cfg.speed; $("speedVal").textContent = Number(cfg.speed).toFixed(2);
   $("stability").value = cfg.stability; $("stabVal").textContent = Number(cfg.stability).toFixed(2);
@@ -831,6 +863,7 @@ function readSettings(){
   cfg.userName = $("userName").value.trim(); cfg.ytKey = $("ytKey").value.trim();
   cfg.places = $("places").value.split("\n").map(l=>{ const i = l.indexOf("="); return i<0 ? {name:l.trim(), addr:""} : {name:l.slice(0,i).trim(), addr:l.slice(i+1).trim()}; }).filter(p => p.name);
   memory = $("memory").value.split("\n").map(s => s.trim()).filter(Boolean);
+  cfg.cardUrl = $("cardUrl").value.trim(); cfg.cardKey = $("cardKey").value.trim();
   cfg.fontSize = $("fontSize").value || "m"; cfg.theme = $("theme").value || "plum";
   cfg.sfx = $("sfx").checked; cfg.haptic = $("haptic").checked;
   cfg.autoListen = $("autoListen").checked; cfg.autoJump = $("autoJump").checked;
@@ -864,6 +897,7 @@ $("bgFile").addEventListener("change", async ()=>{
 $("bgClear").addEventListener("click", ()=>{ try{ localStorage.removeItem("xc_bg"); }catch(e){} previewLook(); $("bgMsg").textContent = "已移除照片，回到純色背景。"; });
 $("saveSettings").addEventListener("click", ()=>{
   haptic(); readSettings(); LS.set("xc_cfg", cfg); LS.set("xc_mem", memory); applyLook();
+  memSync({set: memory});                      // 設定頁裡改過的清單以這份為準
   $("settings").classList.remove("open"); sys("設定已儲存。");
 });
 $("clearHist").addEventListener("click", ()=>{
@@ -908,6 +942,7 @@ if(!cfg.claudeKey) sys("第一次使用：點右上角的設定，在「金鑰�
 else sys("點下面的圓鈕開始說話。");
 if(!SR && !useRecorder()) sys("這個瀏覽器不支援語音辨識，iPhone 請用 Safari 開啟。");
 setState("idle");
+memSync();   // start-up: pull what the card remembers
 window.__xc = {cfg, handleUser, standby: ()=> startRecListening(true), get state(){ return state; }};
 })();
 </script>
