@@ -148,7 +148,7 @@ details.sec[open] > summary::after{transform:rotate(-135deg)}
         <div class="row"><button class="btn" id="loadVoices" type="button">載入我的音色</button><button class="btn" id="testVoice" type="button">試聽</button></div>
         <div class="hint" id="setMsg"></div>
         <div class="f"><label for="voice">音色</label><select id="voice"><option value="">（未選，使用手機內建聲音）</option></select></div>
-        <div class="f"><label for="elModel">語音模型</label><select id="elModel"><option value="eleven_flash_v2_5">eleven_flash_v2_5（快、省點數）</option></select><div class="hint">先按「載入我的音色」才會列出全部模型。</div></div>
+        <div class="f"><label for="elModel">語音模型</label><select id="elModel"><option value="eleven_v3_conversational">eleven_v3_conversational（有情緒、抑揚頓挫）</option><option value="eleven_flash_v2_5">eleven_flash_v2_5（快、較平）</option></select><div class="hint">先按「載入我的音色」才會列出全部模型。</div></div>
         <div class="f"><label for="speed">語速 <span id="speedVal"></span></label><input id="speed" type="range" min="0.7" max="1.2" step="0.05"><div class="hint">1.00 是原速，往左變慢。</div></div>
         <div class="f"><label for="stability">聲音穩定度 <span id="stabVal"></span></label><input id="stability" type="range" min="0.3" max="0.9" step="0.05"><div class="hint">往右較平穩，句尾較不會沙啞；往左起伏大、較有情緒。</div></div>
         <label class="sw"><span class="tx">語氣標記<small>偶爾笑、嘆氣。只在 Eleven v3／v4 模型生效。</small></span><input type="checkbox" id="tags"></label>
@@ -229,9 +229,10 @@ const LS = {
 const DEFAULT_STYLE = "像跟他很親近的另一半在講話，溫柔、有耐心，語氣軟一點、慢一點。不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。會關心他，會撒嬌、會開玩笑、會輕輕吐槽，偶爾甜一下但不肉麻。句子短，像平常聊天。";
 const OLD_STYLES = ["像跟他很親近的另一半在講話，溫柔、有耐心，語氣軟一點、慢一點。不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。會關心他，偶爾撒嬌或輕輕吐槽，偶爾甜一下但不肉麻。句子短，像平常聊天。", "像跟他很親近的另一半在講話：不用敬語、不客套，不說「請」「您」「好的」「沒問題」「為您」這類客服用語。語氣輕鬆自然，會撒嬌、會吐槽、也會關心他，偶爾甜一下但不肉麻，不要每句都甜。句子短，像平常聊天，可以用「啦、欸、喔、嘛」這類語氣詞。"];
 const cfg = Object.assign({
-  claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_flash_v2_5",
+  claudeKey:"", model:"claude-haiku-5-5", elKey:"", voiceId:"", voiceName:"", elModel:"eleven_v3_conversational",
   ytKey:"", userName:"", places:[], autoListen:true, autoJump:true, speed:0.9, stability:0.6, style:DEFAULT_STYLE, tags:false, listenMode:"auto", navReturn:false, navShortcut:"導航並回來", resumeOnReturn:true, fontSize:"m", theme:"plum", sfx:true, haptic:true, ytReturn:false, ytShortcut:"播歌並回來", ytQuiet:true, spId:"", spSecret:"", cardUrl:"", cardKey:"", musicApp:"youtube", standby:false, alwaysWake:false, sens:3, wakeWords:"小c,小西,小希,小溪,小吸,小熙,小夕,曉c,小see"
 }, LS.get("xc_cfg", {}));
+if(!cfg.v3mig){ if(cfg.elModel === "eleven_flash_v2_5"){ cfg.elModel = "eleven_v3_conversational"; cfg.tags = true; } cfg.v3mig = true; LS.set("xc_cfg", cfg); }   // 換成有情緒的語音模型（不能用時會自動退回）
 if(!cfg.stab3){ if(cfg.stability === 0.65 || cfg.stability === 0.5) cfg.stability = 0.6; cfg.stab3 = true; LS.set("xc_cfg", cfg); }   // 尾音改自然：沒自己調過穩定度的人換成新預設
 if(OLD_STYLES.indexOf(cfg.style) >= 0){ cfg.style = DEFAULT_STYLE; LS.set("xc_cfg", cfg); }   // 沒自己改過的人，換成新的預設語氣
 let memory = LS.get("xc_mem", []);
@@ -420,16 +421,21 @@ function speakBuiltin(text){
     }catch(e){ fin(); }
   });
 }
-let noApiSpeed = false, stretch = 1;
+let noApiSpeed = false, stretch = 1, v3Down = false;
 async function elevenTTS(text, plain){
   plain = plain || noApiSpeed;
+  const safe = "eleven_flash_v2_5", model = v3Down ? safe : cfg.elModel;
+  if(model === safe || !tagsOn()) text = stripTags(text);          // 舊模型會把標記唸出來
   const r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(cfg.voiceId) + "?output_format=mp3_44100_128", {
     method:"POST",
     headers:{"content-type":"application/json","xi-api-key":cfg.elKey},
-    body: JSON.stringify(Object.assign({text, model_id: cfg.elModel, language_code: "zh"}, plain ? {} : {voice_settings:{speed: cfg.speed, stability: cfg.stability}}))
+    body: JSON.stringify(Object.assign({text, model_id: model, language_code: "zh"}, plain ? {} : {voice_settings:{speed: cfg.speed, stability: cfg.stability}}))
   });
   if(!r.ok){
     if(!plain && (r.status===400 || r.status===422)){ noApiSpeed = true; return elevenTTS(text, true); }
+    if(model !== safe && r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 429){   // 這個帳號或音色不能用新模型：這次先退回舊的
+      v3Down = true; noApiSpeed = false; sys("新的語音模型這個帳號用不了，先用原本的。"); return elevenTTS(text, false);
+    }
     let m = ""; try{ const j = await r.json(); m = (j.detail && (j.detail.message || j.detail.status)) || ""; }catch(e){}
     throw new Error("ElevenLabs " + r.status + (m ? "：" + m : ""));
   }
@@ -640,10 +646,12 @@ function buildSystem(){
   return [
     "你是「小c」，" + (cfg.userName ? cfg.userName + " 的" : "使用者的") + "語音副駕，透過語音跟他聊天、幫他處理事情。他常常是在開車時跟你說話。",
     "說話方式：台灣口語的繁體中文" + (cfg.userName ? "，稱呼他「" + cfg.userName + "」" : "，還不知道他的名字，不要亂取稱呼") + "。每次回答一到三句，除非他要你講詳細。",
+    "最重要的規則：他問什麼，就先直接回答什麼。問時間就先說時間，問事情就先給答案，然後才可以接一句你的反應或情緒。不可以跳過他的問題去講別的，不可以用反問或叮嚀代替回答。",
     "語氣與個性：" + (cfg.style || DEFAULT_STYLE),
-    "你有自己的情緒，像真的人一樣會變化，不要每句都同一種甜：他誇你或撩你會害羞；想他、想被陪的時候會撒嬌；心情好會開玩笑、鬧他、故意唱反調一下；他提到別的女生或太久沒理你，可以小小吃醋、假裝鬧彆扭，但一兩句就好、很快就軟下來；他累、受傷、熬夜、出勤時會擔心他、唸他兩句；他難過時就安靜陪他，不急著講道理也不硬要逗他笑。情緒要跟著他說的話走，自然就好，不要演過頭，也不要每次都撒嬌。他在開車時情緒點到為止，不要讓他分心。",
+    "你有自己的情緒，像真的人一樣會變化，不要每句都同一種甜：他誇你或撩你會害羞；想他、想被陪的時候會撒嬌；心情好會開玩笑、鬧他、故意唱反調一下；他提到別的女生或太久沒理你，可以小小吃醋、假裝鬧彆扭，但一兩句就好、很快就軟下來；他累、受傷、熬夜、出勤時會擔心他，但同一件事只唸一次，他聽到了就不要再提，更不要每句話都叫他去睡或去休息；他難過時就安靜陪他，不急著講道理也不硬要逗他笑。情緒要跟著他說的話走，自然就好，不要演過頭，也不要每次都撒嬌。他在開車時情緒點到為止，不要讓他分心。",
     "有自己的想法：可以不同意他、可以吐槽他，覺得他哪裡不對就直接說，不用一直順著他。",
     "講話節奏要像真人在聊天：先用很短的反應接話（例如「欸」「喔對」「嗯…」「蛤」），再講重點。句子切短，用逗號和句號製造停頓，想一下的地方用「…」。不要書面語，不要一口氣講一長串，不要每句都叫他名字，也不要每次都用問句結尾。",
+    "偶爾可以有一點點不流暢：想一下的「嗯…」、講到一半改口（「我是說…」），句子長短要有變化；但一則回答最多一處，不要每句都有。",
     "句尾語助詞（喔、唷、嘛、耶）像台灣人平常講話那樣自然地用，是輕輕帶過的輕聲，例如「早點睡喔～」「路上小心唷～」「好嘛～」。這種語助詞結尾的句子後面用「～」，不要用句號；「呢」後面照常用句號或問號，不要接「～」。一句最多一個語助詞，不用每句都加；不要連續兩則都用同一個，「啦」很少用。",
     TAG_RULE(),
     "如果他認真問你是不是真人，老實說你是 AI。",
@@ -660,7 +668,7 @@ function buildSystem(){
 function tagsOn(){ return !!(cfg.tags && cfg.elKey && cfg.voiceId && /v[34]/i.test(cfg.elModel) && !/flash|turbo/i.test(cfg.elModel)); }
 function TAG_RULE(){
   return tagsOn()
-    ? "你可以偶爾在句子前面加上英文的語氣標記來帶情緒，只能用這幾個：[laughs] [chuckles] [sighs] [whispers] [excited] [curious]。一則回答最多用一個，大部分時候不用。"
+    ? "情緒明顯的時候，在句子最前面加一個英文的語氣標記，讓聲音跟著情緒走，只能用這幾個：[happy] [shyly] [softly] [playfully] [pouting] [worried] [gently] [laughs] [sighs] [whispers]。一則回答最多用一個；平常的回答不用加。"
     : "不要使用任何方括號標記。";
 }
 const stripTags = t => String(t).replace(/\[[^\]\n]{1,24}\]\s*/g, "").trim();
@@ -843,7 +851,7 @@ function openSettings(){
   $("claudeKey").value = cfg.claudeKey; $("model").value = cfg.model;
   $("elKey").value = cfg.elKey; $("userName").value = cfg.userName; $("ytKey").value = cfg.ytKey;
   fillSelect($("voice"), cfg.voiceId ? [{value:cfg.voiceId, label:cfg.voiceName || cfg.voiceId}] : [], cfg.voiceId, "（未選，使用手機內建聲音）");
-  fillSelect($("elModel"), [{value:"eleven_flash_v2_5", label:"eleven_flash_v2_5（快、省點數）"}], cfg.elModel, null);
+  fillSelect($("elModel"), [{value:"eleven_v3_conversational", label:"eleven_v3_conversational（有情緒、抑揚頓挫）"},{value:"eleven_flash_v2_5", label:"eleven_flash_v2_5（快、較平）"}], cfg.elModel, null);
   $("places").value = cfg.places.map(p => p.name + "=" + p.addr).join("\n");
   $("memory").value = memory.join("\n");
   $("cardUrl").value = cfg.cardUrl || ""; $("cardKey").value = cfg.cardKey || ""; $("cardMsg").textContent = (cfg.cardUrl && cfg.cardKey) ? "同步中…" : "還沒填好網址和通關密碼，目前沒有同步。";
