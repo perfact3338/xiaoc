@@ -235,15 +235,21 @@ const cfg = Object.assign({
 if(OLD_STYLES.indexOf(cfg.style) >= 0){ cfg.style = DEFAULT_STYLE; LS.set("xc_cfg", cfg); }   // 沒自己改過的人，換成新的預設語氣
 let memory = LS.get("xc_mem", []);
 // 「她記住的事」跟隨身卡片共用：卡片的中繼站存一份，這裡讀回來合併。沒填網址或密碼就不做任何事。
+function memMsg(st){
+  return st === "ok" ? "已和卡片同步。" : st === "bad_key" ? "通關密碼不對，沒有同步。" : st === "old_relay" ? "中繼站還是舊版，沒有同步。請把新的 worker.js 貼上去再部署。" : "連不上卡片的中繼站，先用手機這邊的紀錄。";
+}
 async function memSync(push){
   if(!cfg.cardUrl || !cfg.cardKey) return "off";
   try{
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 8000);
     const r = await fetch(cfg.cardUrl.replace(/\/+$/, "") + "/memory", {
+      signal: ctl.signal,
       method: push ? "POST" : "GET",
       headers: push ? {"X-Device-Key": cfg.cardKey, "Content-Type": "application/json"} : {"X-Device-Key": cfg.cardKey},
       body: push ? JSON.stringify(push) : undefined
     });
     if(r.status === 401) return "bad_key";
+    if(r.status === 404) return "old_relay";
     if(!r.ok) return "error";
     const j = await r.json();
     if(!Array.isArray(j.mem)) return "error";
@@ -835,11 +841,10 @@ function openSettings(){
   fillSelect($("elModel"), [{value:"eleven_flash_v2_5", label:"eleven_flash_v2_5（快、省點數）"}], cfg.elModel, null);
   $("places").value = cfg.places.map(p => p.name + "=" + p.addr).join("\n");
   $("memory").value = memory.join("\n");
-  $("cardUrl").value = cfg.cardUrl || ""; $("cardKey").value = cfg.cardKey || ""; $("cardMsg").textContent = "";
+  $("cardUrl").value = cfg.cardUrl || ""; $("cardKey").value = cfg.cardKey || ""; $("cardMsg").textContent = (cfg.cardUrl && cfg.cardKey) ? "同步中…" : "還沒填好網址和通關密碼，目前沒有同步。";
   memSync().then(st => {
-    if(st === "ok"){ $("memory").value = memory.join("\n"); $("cardMsg").textContent = "已和卡片同步。"; }
-    else if(st === "bad_key") $("cardMsg").textContent = "通關密碼不對，沒有同步。";
-    else if(st === "error") $("cardMsg").textContent = "連不上卡片的中繼站，先用手機這邊的紀錄。";
+    if(st === "ok") $("memory").value = memory.join("\n");
+    if(st !== "off") $("cardMsg").textContent = memMsg(st);
   });
   $("autoListen").checked = !!cfg.autoListen; $("autoJump").checked = !!cfg.autoJump;
   $("speed").value = cfg.speed; $("speedVal").textContent = Number(cfg.speed).toFixed(2);
@@ -897,7 +902,7 @@ $("bgFile").addEventListener("change", async ()=>{
 $("bgClear").addEventListener("click", ()=>{ try{ localStorage.removeItem("xc_bg"); }catch(e){} previewLook(); $("bgMsg").textContent = "已移除照片，回到純色背景。"; });
 $("saveSettings").addEventListener("click", ()=>{
   haptic(); readSettings(); LS.set("xc_cfg", cfg); LS.set("xc_mem", memory); applyLook();
-  memSync({set: memory});                      // 設定頁裡改過的清單以這份為準
+  memSync({set: memory}).then(st => { if(st !== "off") sys(memMsg(st)); });      // 設定頁裡改過的清單以這份為準
   $("settings").classList.remove("open"); sys("設定已儲存。");
 });
 $("clearHist").addEventListener("click", ()=>{
