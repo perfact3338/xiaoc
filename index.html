@@ -162,7 +162,7 @@ details.sec[open] > summary::after{transform:rotate(-135deg)}
         <div class="f"><label for="style">說話風格</label><textarea id="style"></textarea><div class="hint">想要她怎麼講話，直接用文字描述。</div></div>
         <div class="f"><label for="memory">她記住的事</label><textarea id="memory"></textarea><div class="hint">一行一件，可以自己增刪。</div></div>
         <div class="f"><label for="cardUrl">卡片中繼站網址（選填）</label><input id="cardUrl" type="url" autocomplete="off" placeholder="https://xxxx.workers.dev"><div class="hint">填了這格和下面的通關密碼，「她記住的事」就會跟隨身卡片上的小c 共用。</div></div>
-        <div class="f"><label for="cardKey">卡片通關密碼（選填）</label><input id="cardKey" type="password" autocomplete="off"><div class="hint" id="cardMsg"></div></div>
+        <div class="f"><label for="cardKey">卡片通關密碼（選填）</label><input id="cardKey" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><div class="row"><button class="btn" id="cardShow" type="button">顯示密碼</button><button class="btn" id="cardCopy" type="button">複製密碼</button></div><div class="hint" id="cardMsg"></div></div>
         <div class="row"><button class="btn danger" id="clearHist" type="button">清除對話紀錄</button></div>
         <div class="hint">只清掉聊天內容，記住的事會留著。</div>
       </div>
@@ -900,7 +900,20 @@ $("sens").addEventListener("input", ()=>{ $("sensVal").textContent = SENS_NAME[$
 $("stability").addEventListener("input", ()=>{ $("stabVal").textContent = Number($("stability").value).toFixed(2); });
 $("speed").addEventListener("input", ()=>{ $("speedVal").textContent = Number($("speed").value).toFixed(2); });
 $("openSettings").addEventListener("click", openSettings);
-$("closeSettings").addEventListener("click", ()=>{ $("settings").classList.remove("open"); applyLook(); });
+// 通關密碼只存在這支手機裡；讓他自己看得到、複製得出來。關掉設定就遮回去。
+function hideCardKey(){ $("cardKey").type = "password"; $("cardShow").textContent = "顯示密碼"; $("cardCopy").textContent = "複製密碼"; }
+$("cardShow").addEventListener("click", ()=>{
+  const show = $("cardKey").type === "password";
+  hideCardKey();
+  if(show){ $("cardKey").type = "text"; $("cardShow").textContent = "隱藏密碼"; }
+});
+$("cardCopy").addEventListener("click", async ()=>{
+  const v = $("cardKey").value.trim();
+  if(!v){ $("cardCopy").textContent = "沒有存密碼"; return; }
+  try{ await navigator.clipboard.writeText(v); $("cardCopy").textContent = "已複製"; }
+  catch(e){ $("cardKey").type = "text"; $("cardShow").textContent = "隱藏密碼"; $("cardKey").focus(); $("cardKey").select(); $("cardCopy").textContent = "請手動複製"; }
+});
+$("closeSettings").addEventListener("click", ()=>{ hideCardKey(); $("settings").classList.remove("open"); applyLook(); });
 // 字體和色調一選就先預覽，按儲存才會留下來
 function previewLook(){ const keep = {f:cfg.fontSize, t:cfg.theme}; cfg.fontSize = $("fontSize").value; cfg.theme = $("theme").value; applyLook(); cfg.fontSize = keep.f; cfg.theme = keep.t; }
 $("fontSize").addEventListener("change", previewLook); $("theme").addEventListener("change", previewLook);
@@ -914,6 +927,7 @@ $("bgFile").addEventListener("change", async ()=>{
 });
 $("bgClear").addEventListener("click", ()=>{ try{ localStorage.removeItem("xc_bg"); }catch(e){} previewLook(); $("bgMsg").textContent = "已移除照片，回到純色背景。"; });
 $("saveSettings").addEventListener("click", ()=>{
+  hideCardKey();
   haptic(); readSettings(); LS.set("xc_cfg", cfg); LS.set("xc_mem", memory); applyLook();
   memSync({set: memory}).then(st => { if(st !== "off") sys(memMsg(st)); });      // 設定頁裡改過的清單以這份為準
   $("settings").classList.remove("open"); sys("設定已儲存。");
